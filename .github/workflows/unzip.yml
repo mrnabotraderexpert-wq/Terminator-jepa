@@ -1,5 +1,11 @@
 name: Décompresser le zip
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      zip:
+        description: "Nom du zip à la racine (vide = le plus récent)"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -7,11 +13,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          unzip -o Terminator-v0.12.0-a-plat.zip -x '.github/*'
-          rm Terminator-v0.12.0-a-plat.zip
-          git config user.name "github-actions"
+      - name: Décompresser (écrase les fichiers existants)
+        env:
+          ZIP_INPUT: ${{ github.event.inputs.zip }}
+        run: |
+          set -e
+          Z="$ZIP_INPUT"
+          if [ -z "$Z" ]; then Z=$(ls -1 ./*.zip 2>/dev/null | sed 's|^\./||' | sort -V | tail -n1); fi
+          if [ -z "$Z" ] || [ ! -f "$Z" ]; then echo "Aucun zip trouvé à la racine"; exit 1; fi
+          echo "Zip utilisé : $Z"
+          echo "$Z" > /tmp/zipname
+          unzip -o -q "$Z" -x '.github/*' '__MACOSX/*' '*__pycache__*' '*.pyc'
+          rm -f "$Z"
+      - name: Enregistrer les changements
+        run: |
+          git config user.name "actions-user"
           git config user.email "actions@github.com"
           git add -A
-          git commit -m "Décompression v0.12.0"
+          if git diff --cached --quiet; then echo "Aucun changement"; exit 0; fi
+          git commit -m "Décompression $(cat /tmp/zipname)"
           git push
