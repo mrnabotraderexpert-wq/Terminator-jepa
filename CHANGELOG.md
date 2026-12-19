@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+- Interface refaite d'après la maquette : démarrage (barre de progression liée à de vraies étapes), accueil avec cerveau et 9 tuiles, Studios créatifs, Tableau de bord (tâches, quota, activité des agents, récents : données réelles), Fichiers (miniatures, téléchargement, partage, suppression), navigation Accueil / Historique / Fichiers / Paramètres.
+- Chat : bouton « Créer une image » (image affichée dans la conversation). Studio image : styles. Recherche : ouvre l'agent chercheur.
+- Non fait : montage vidéo, image vers image, micro dans le chat, avatars photo.
+
+## 0.13.1
+- Correction : la liste « Exécutions récentes » ne se rafraîchissait pas après le lancement d'un agent.
+- Centre des agents : état et progression lus dans les exécutions réelles (agent_runs) ; plus de données de démonstration sur cet écran.
+
+## 0.13.0
+- Design : centre de commande holographique sur tous les écrans (panneaux de verre, néon cyan/violet, flux animé). Cerveau holographique 3D dont l'état suit les opérations réelles (veille, écoute, réflexion, collaboration, génération, planification, recherche, vérification, erreur). Profils « lite » et « off » respectés.
+
 ## 0.12.0
 - Correction : les Edge Functions écrivaient dans des tables en lecture seule pour l'utilisateur (quotas, générations) ; elles passent maintenant par un accès serveur après vérification de l'utilisateur.
 - Nouvelles Edge Functions : agent-run (11 agents, texte seulement), marketing (brouillon, validation humaine, rapport réel ; publication refusée tant qu'aucune intégration officielle n'existe). hf-image gère image, voix (TTS), musique, vidéo selon les secrets HF_*_MODEL.
