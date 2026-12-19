@@ -7,9 +7,9 @@ import { parseHash, getScreen } from '../../ui/router.js';
 const ui = (p) => new URL(`../../ui/${p}`, import.meta.url);
 const read = (p) => readFileSync(ui(p), 'utf8');
 
-test('les 19 écrans du cahier des charges existent, ids uniques', () => {
-  assert.equal(SCREENS.length, 19);
-  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 19);
+test('les 22 écrans du cahier des charges existent, ids uniques', () => {
+  assert.equal(SCREENS.length, 22);
+  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 22);
 });
 test('tout écran non actif déclare de quoi il dépend (rien de fictif)', () => {
   for (const s of SCREENS) if (s.etat !== 'actif') assert.ok(s.depend, s.id);

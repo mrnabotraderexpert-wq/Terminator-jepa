@@ -1,4 +1,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { trackBrain } from './viz/brain.js';
+
+const WORK = { 'gemini-chat': 'reflexion', 'agent-run': 'collaboration', 'hf-image': 'generation', marketing: 'planification' };
 
 const KEY = 'terminator.session';
 const store = {
@@ -39,7 +42,8 @@ async function accessToken() {
 }
 
 /** Appelle une Edge Function. Les erreurs du serveur sont renvoyées telles quelles (aucune réponse inventée). */
-export async function callFunction(name, body) {
+export const callFunction = (name, body) => trackBrain(WORK[name] || 'execution', () => callFunctionRaw(name, body));
+async function callFunctionRaw(name, body) {
   const t = await accessToken();
   const r = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
     method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -51,7 +55,8 @@ export async function callFunction(name, body) {
 export const isSupabaseUrl = (u) => typeof u === 'string' && u.startsWith(`${SUPABASE_URL}/`);
 
 /** Accès base de données via PostgREST : la sécurité est assurée par la RLS (l'utilisateur ne voit que ses lignes). */
-export async function rest(method, path, body) {
+export const rest = (method, path, body) => trackBrain(method === 'GET' ? 'recherche' : 'execution', () => restRaw(method, path, body));
+async function restRaw(method, path, body) {
   const t = await accessToken();
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method, headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
