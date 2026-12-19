@@ -2,7 +2,9 @@ import tokens from './motion/tokens.json' with { type: 'json' };
 import { startMotion } from './motion/index.js';
 import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
-import { drawBrain, brainState, setBrain, BRAIN_STATES } from './viz/brain.js';
+import { enqueue, flush, pending } from './queue.js';
+import { renderSlideshow } from './montage.js';
+import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
 import { demoSource } from './data/source.js';
 import { LABELS } from './data/contract.js';
 import { drawJepa } from './viz/jepa.js';
@@ -112,8 +114,8 @@ function loginPanel() {
     h('p', { class: 'note' }, 'Compte Supabase du projet. Rien n’est envoyé à l’IA sans connexion.'), email, pass, err,
     h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: go(signIn) }, 'Se connecter'), h('button', { type: 'button', onclick: go(signUp) }, 'Créer un compte')));
 }
-const userBar = () => h('p', { class: 'note' }, `Connecté : ${session().email || 'utilisateur'} `,
-  h('button', { type: 'button', class: 'link', onclick: () => { signOut(); convId = null; chatLog = []; render(); } }, 'Se déconnecter'));
+const userBar = () => ''; // la connexion/déconnexion vit uniquement dans Paramètres > Compte
+const doSignOut = () => { signOut(); convId = null; chatLog = []; render(); };
 function chatView() {
   if (!session()) return [loginPanel()];
   const box = h('div', { class: 'chat', role: 'log', 'aria-live': 'polite' });
@@ -137,7 +139,8 @@ function chatView() {
     img.disabled = false; paint(); box.scrollTo?.(0, box.scrollHeight);
   };
   paint();
-  return [userBar(), box, err, input, h('div', { class: 'btnrow' }, send, img), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: () => { convId = null; chatLog = []; paint(); } }, 'Nouvelle conversation'))];
+  const fresh = h('button', { type: 'button', class: 'ghost', onclick: () => { convId = null; chatLog = []; paint(); } }, 'Nouveau');
+  return [box, err, h('div', { class: 'composer' }, input, h('div', { class: 'btnrow' }, send, img, fresh))];
 }
 
 const mediaEl = (kind, url, alt) => kind === 'image' || kind === 'img' ? h('img', { src: url, alt, class: 'gen' })
@@ -164,15 +167,17 @@ function mediaView(kind) {
   const go = h('button', { type: 'button' }, cfg[1]);
   go.onclick = async () => {
     const raw = prompt.value.trim(); if (!raw) return; const p = ((style && style.value) || '') + raw;
-    err.textContent = ''; out.replaceChildren(h('p', { class: 'note' }, 'Génération en cours (peut prendre du temps)…')); go.disabled = true;
+    err.textContent = '';
+    if (navigator.onLine === false) { try { const n = enqueue({ kind, prompt: p }); out.replaceChildren(h('p', { class: 'note' }, `Hors ligne : demande gardée sur ton appareil (${n} en attente). Elle sera envoyée automatiquement au retour de la connexion ; le résultat apparaîtra dans Fichiers.`)); } catch (e) { err.textContent = e.message; } return; }
+    out.replaceChildren(h('p', { class: 'note' }, 'Génération en cours (peut prendre du temps)…')); go.disabled = true;
     try {
       const d = await callFunction('hf-image', { kind, prompt: p });
       if (!isSupabaseUrl(d.url)) throw new Error('Réponse sans fichier valide.');
       out.replaceChildren(mediaEl(kind === 'tts' || kind === 'music' ? 'audio' : kind, d.url, p), mediaActions(d.url, `terminator-${kind}`));
-    } catch (e) { out.replaceChildren(); err.textContent = e.message; }
+    } catch (e) { out.replaceChildren(); if (e instanceof TypeError) { try { enqueue({ kind, prompt: p }); err.textContent = 'Connexion perdue : demande gardée, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } } else err.textContent = e.message; }
     go.disabled = false;
   };
-  return [userBar(), prompt, style, h('div', { class: 'btnrow' }, go), err, out, h('p', { class: 'note' }, `Modèle : secret serveur ${cfg[2]} (à définir ; aucun modèle n’est supposé fonctionner sans test).`)];
+  return [h('div', { class: 'panel' }, prompt, style, h('div', { class: 'btnrow' }, go), err), out, h('p', { class: 'note' }, `Modèle : secret serveur ${cfg[2]} (à définir ; aucun modèle n’est supposé fonctionner sans test).`)];
 }
 
 const CONSENT = 'Je confirme que cette voix est la mienne, ou que j’ai l’autorisation explicite de son titulaire. Je n’utiliserai jamais une voix pour tromper, usurper une identité ou frauder.';
@@ -304,7 +309,7 @@ const VIEWS = {
   modeles: modelsView,
   marketing: marketingView,
   jepa: () => vizView('jepa'),
-  agents: agentsView,
+  agents: agentsView, montage: montageView,
   accueil: homeView, plus: plusView, studio: studioView, tableau: tableauView, fichiers: filesView,
   securite: () => [h('p', { class: 'lead' }, 'Autonomie supervisée : l’humain décide pour toute action sensible.'),
     ...[['Niveau 1 — faible', 'Analyse, recherche locale, organisation. Automatique seulement si la politique l’autorise.'],
@@ -315,10 +320,12 @@ const VIEWS = {
   reglages: () => {
     const cur = motion.settings.motion || 'auto';
     const opts = [['auto', 'Automatique (recommandé)'], ['off', 'Réduire les animations (aucune)'], ['lite', 'Légères'], ['standard', 'Standard'], ['rich', 'Riches (3D si possible)']];
-    return [h('div', { class: 'panel m-enter' }, h('b', {}, 'Animations'), chip(),
+    const acct = session() ? h('div', { class: 'panel m-enter' }, h('h2', {}, 'Compte'), h('p', {}, session().email || 'utilisateur'), h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'danger', onclick: doSignOut }, 'Se déconnecter'))) : loginPanel();
+    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['securite', 'Centre de sécurité'], ['modeles', 'Gestion des modèles'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
+    return [acct, h('div', { class: 'panel m-enter' }, h('h2', {}, 'Animations'), chip(),
       ...opts.map(([v, l]) => h('label', { class: 'opt' },
         h('input', { type: 'radio', name: 'mo', value: v, checked: v === cur ? '' : false, onchange: () => motion.setPreference(v) }), l)),
-      h('p', { class: 'note' }, 'Le réglage « réduire les animations » d’Android est toujours respecté.'))];
+      h('p', { class: 'note' }, 'Le réglage « réduire les animations » d’Android est toujours respecté.')), more];
   },
   apropos: () => [h('div', { class: 'panel m-enter' }, h('b', {}, 'TERMINATOR JEPA — projet expérimental'),
     h('p', {}, 'Ce n’est pas une AGI. Les écrans « À brancher » sont des emplacements : aucun moteur n’y est relié pour l’instant.'),
@@ -367,7 +374,9 @@ async function pingServer() {
   try { const r = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY }, signal: c.signal }); net.ok = r.ok; } catch { net.ok = false; }
   clearTimeout(t); dispatchEvent(new CustomEvent('terminator:net')); return net.ok;
 }
-addEventListener('online', pingServer);
+const runJob = (j) => callFunction('hf-image', { kind: j.kind, prompt: j.prompt });
+const syncQueue = async () => { if (!session() || !pending()) return; await flush(runJob); };
+addEventListener('online', () => pingServer().then(syncQueue));
 addEventListener('offline', () => { net.ok = false; dispatchEvent(new CustomEvent('terminator:net')); });
 
 const ico = (n, cls = 'ico-img') => h('img', { src: `icons/${n}.svg`, alt: '', class: cls, 'aria-hidden': 'true' });
@@ -386,18 +395,21 @@ const TILES = [['chat', 'Chat IA', 'chat'], ['image', 'Studio Image', 'image'], 
   ['montage', 'Montage', 'montage'], ['agents', 'Agents', 'agents'], ['commandes?agent=chercheur', 'Recherche', 'recherche'], ['plus', 'Plus', 'plus']];
 function homeView() {
   const status = h('p', { class: 'net', role: 'status' });
-  const paintNet = () => { status.textContent = net.ok === null ? 'Serveur : vérification…' : net.ok ? 'Serveur : en ligne' : 'Serveur : injoignable'; status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
-  paintNet(); addEventListener('terminator:net', paintNet); later(() => removeEventListener('terminator:net', paintNet));
+  const paintNet = () => { status.textContent = (net.ok === null ? 'Serveur : vérification…' : net.ok ? 'Serveur : en ligne' : 'Serveur : injoignable') + (pending() ? ` — ${pending()} tâche(s) en attente d’envoi` : ''); status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
+  paintNet(); addEventListener('terminator:net', paintNet); addEventListener('terminator:queue', paintNet); later(() => { removeEventListener('terminator:net', paintNet); removeEventListener('terminator:queue', paintNet); });
   const s = session();
   return [h('div', { class: 'panel bubble m-enter' }, h('b', {}, 'Bonjour !'), h('p', {}, `Je suis TERMINATOR JEPA.${s ? ` Connecté : ${s.email || 'utilisateur'}.` : ' Connecte-toi pour utiliser les studios.'}`)),
     s ? '' : loginPanel(),
     h('div', { class: 'tiles' }, TILES.map(([to, t, ic], i) => h('a', { class: 'tile m-enter m-press m-glow', href: `#/${to}`, vars: { '--i': i } }, ico(ic), h('span', {}, t)))),
     status];
 }
-function plusView() { return [h('div', { class: 'grid' }, SCREENS.filter((s) => !['accueil', 'plus'].includes(s.id)).map(card))]; }
+function plusView() {
+  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'memoire', 'marketing', 'jepa', 'taches']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
+  return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
+}
 function studioView() {
   const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (modèle à choisir).'],
-    ['voix', 'Studio Voix', 'Synthèse vocale et profils vocaux avec consentement.'], ['musique', 'Studio Musique', 'Compose de la musique à partir d’une description.'], ['montage', 'Montage Pro', 'Éditeur : pas encore branché.']];
+    ['voix', 'Studio Voix', 'Synthèse vocale et profils vocaux avec consentement.'], ['musique', 'Studio Musique', 'Compose de la musique à partir d’une description.'], ['montage', 'Montage', 'Assemble tes images et ton audio en vidéo.']];
   return [h('div', { class: 'studios' }, L.map(([id, t, d], i) => { const sc = getScreen(id);
     return h('a', { class: 'scard m-enter m-press m-glow', href: `#/${id}`, vars: { '--i': i } }, ico(id === 'montage' ? 'montage' : id), h('span', { class: 'sc-txt' }, h('b', {}, t), h('small', {}, d)),
       h('em', { class: `badge ${sc.etat}` }, { actif: 'Disponible', test: 'À tester', demo: 'Démo', 'a-brancher': 'À brancher' }[sc.etat])); }))];
@@ -447,11 +459,45 @@ function filesView() {
   return [userBar(), err, list];
 }
 
+/* ---- Montage : images (+ audio) de tes Fichiers -> vidéo, assemblée dans l'appareil ---- */
+function montageView() {
+  if (!session()) return [loginPanel()];
+  const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' }); const info = h('p', { class: 'note' }, 'Chargement de tes fichiers…');
+  const imgBox = h('div', { class: 'list' }); const audioSel = h('select', { 'aria-label': 'Audio' }, h('option', { value: '' }, 'Sans audio'));
+  const secs = h('select', { 'aria-label': 'Durée par image' }, [2, 3, 5].map((n) => h('option', { value: n, selected: n === 3 ? '' : false }, `${n} s par image`)));
+  const fmt = h('select', { 'aria-label': 'Format' }, h('option', { value: '1280x720' }, 'Paysage 16:9'), h('option', { value: '720x1280' }, 'Portrait 9:16'));
+  const title = h('input', { type: 'text', maxlength: 80, placeholder: 'Titre affiché sur la vidéo (facultatif)', 'aria-label': 'Titre' });
+  let files = [];
+  rest('GET', 'generations?select=id,kind,prompt,storage_path&storage_path=not.is.null&order=created_at.desc&limit=40').then((rows) => {
+    files = rows; const imgs = rows.filter((r) => r.kind === 'image');
+    info.textContent = imgs.length ? 'Coche les images à assembler (dans l’ordre de la liste).' : 'Aucune image : génère-en d’abord dans le Studio Image.';
+    imgBox.replaceChildren(...imgs.map((g) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: g.id }), (g.prompt || 'image').slice(0, 60))));
+    rows.filter((r) => r.kind === 'voice' || r.kind === 'music').forEach((a) => audioSel.append(h('option', { value: a.id }, `${a.kind === 'music' ? 'Musique' : 'Voix'} — ${(a.prompt || '').slice(0, 40)}`)));
+  }).catch((e) => { err.textContent = e.message; });
+  const go = h('button', { type: 'button' }, 'Créer la vidéo');
+  go.onclick = async () => {
+    const ids = [...imgBox.querySelectorAll('input:checked')].map((i) => i.value);
+    if (!ids.length) { err.textContent = 'Choisis au moins une image.'; return; }
+    err.textContent = ''; go.disabled = true; const prog = h('p', { class: 'note' }, 'Préparation…'); out.replaceChildren(prog);
+    const getBlob = async (g) => { const r = await fetch(await signedUrl('creations', g.storage_path)); if (!r.ok) throw new Error(`Lecture du fichier refusée (HTTP ${r.status})`); return r.blob(); };
+    try {
+      const imgs = await Promise.all(ids.map((id) => getBlob(files.find((f) => f.id === id)))); const aid = audioSel.value; const audio = aid ? await getBlob(files.find((f) => f.id === aid)) : null;
+      const [w, hh] = fmt.value.split('x').map(Number);
+      const blob = await trackBrain('generation', () => renderSlideshow({ images: imgs, seconds: Number(secs.value), title: title.value.trim(), width: w, height: hh, audio, onProgress: (p) => { prog.textContent = `Montage en cours… ${Math.round(p * 100)} % (garde l’écran allumé)`; } }));
+      const url = URL.createObjectURL(blob);
+      out.replaceChildren(h('video', { src: url, controls: '', class: 'gen' }), h('div', { class: 'acts' }, h('a', { class: 'abtn', href: url, download: `montage.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` }, 'Télécharger'), h('small', { class: 'note' }, 'Enregistré sur ton appareil uniquement.')));
+    } catch (e) { out.replaceChildren(); err.textContent = e instanceof TypeError ? 'Lecture impossible (réseau ou autorisation du stockage).' : e.message; }
+    go.disabled = false;
+  };
+  return [h('div', { class: 'panel' }, info, imgBox, audioSel, secs, fmt, title, h('div', { class: 'btnrow' }, go), err), out,
+    h('p', { class: 'note' }, 'La vidéo est enregistrée en temps réel dans l’appareil (fondu entre images, titre, audio). Pas de découpage ni de timeline multipiste.')];
+}
+
 /* ---- Cerveau holographique : état = opérations réelles (voir viz/brain.js) ---- */
 function brainWidget(big) {
   const cv = h('canvas', { class: big ? 'brain big' : 'brain', 'aria-hidden': 'true' });
   const lab = h('span', { class: 'brain-label', role: 'status', 'aria-live': 'polite' });
-  const w = big ? Math.min(innerWidth - 32, 480) : 84; const hh = big ? 220 : 84;
+  const w = big ? Math.min(innerWidth - 32, 480) : 48; const hh = big ? 220 : 48;
   cv.width = w; cv.height = hh;
   const g = cv.getContext('2d'); let raf = 0;
   const paint = (t = performance.now()) => drawBrain(g, w, hh, t / 1000, brainState(), { detail: motion.profile === 'lite' ? 'low' : 'high' });
@@ -469,7 +515,9 @@ function render() {
   cleanups.forEach((f) => f()); cleanups = [];
   const s = getScreen(parseHash(location.hash));
   const main = $('#main'); const view = (VIEWS[s.id] || placeholder(s))();
-  main.replaceChildren(h('header', { class: s.id === 'accueil' ? 'holo-head home' : 'holo-head' }, h('h1', { class: 'm-enter' }, s.titre), brainWidget(s.id === 'accueil')), ...view);
+  const isHome = s.id === 'accueil';
+  const back = isHome ? '' : h('button', { type: 'button', class: 'back m-press', 'aria-label': 'Retour', onclick: () => { location.hash = `#/${{ image: 'studio', video: 'studio', voix: 'studio', musique: 'studio', montage: 'studio' }[s.id] || 'accueil'}`; } }, '‹');
+  main.replaceChildren(h('header', { class: isHome ? 'holo-head home' : 'appbar' }, back, h('h1', { class: 'm-enter' }, s.titre), brainWidget(isHome)), ...view);
   document.title = `${s.titre} — TERMINATOR`;
   $('#nav').replaceChildren(...NAV.map((id) => { const n = getScreen(id);
     return h('a', { class: 'm-press' + (id === s.id ? ' on' : ''), href: `#/${id}`, 'aria-current': id === s.id ? 'page' : false }, ico({ accueil: 'home', historique: 'history', fichiers: 'files', reglages: 'settings' }[id] || 'plus', 'nav-ico'), n.court || n.titre); }));
@@ -484,6 +532,6 @@ if (bootCv) { setBrain('execution'); const bg = bootCv.getContext('2d'); const b
 let booted = false;
 const endBoot = () => { if (booted) return; booted = true; cancelAnimationFrame(bootRaf); if (brainState() === 'execution') setBrain('repos'); $('#splash')?.remove(); };
 prog(40, session() ? 'Session trouvée…' : 'Interface chargée…');
-pingServer().then((ok) => { prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : 500); });
+pingServer().then((ok) => { if (ok) syncQueue(); prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : 500); });
 setTimeout(endBoot, 7000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

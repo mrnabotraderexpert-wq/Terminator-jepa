@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+- Montage réel dans l'app : images + audio de tes Fichiers -> vidéo (fondu, titre, 16:9 ou 9:16), enregistrée dans l'appareil (MediaRecorder), téléchargeable. Testé dans Chromium avec audio.
+- Mode hors ligne : les générations demandées sans réseau sont gardées sur l'appareil (20 max) et envoyées automatiquement au retour de la connexion.
+- Toujours non fait : clonage vocal (aucun modèle gratuit testé), publication réseaux sociaux (API officielles et validations requises), timeline multipiste.
+
+## 0.15.0
+- Mise en page : barre d'application collante avec bouton Retour sur chaque écran, « Se déconnecter » déplacé dans Paramètres > Compte, navigation flottante, panneaux HUD, écran « Plus » classé par groupes, saisie du chat fixée en bas.
+
 ## 0.14.0
 - Interface refaite d'après la maquette : démarrage (barre de progression liée à de vraies étapes), accueil avec cerveau et 9 tuiles, Studios créatifs, Tableau de bord (tâches, quota, activité des agents, récents : données réelles), Fichiers (miniatures, téléchargement, partage, suppression), navigation Accueil / Historique / Fichiers / Paramètres.
 - Chat : bouton « Créer une image » (image affichée dans la conversation). Studio image : styles. Recherche : ouvre l'agent chercheur.

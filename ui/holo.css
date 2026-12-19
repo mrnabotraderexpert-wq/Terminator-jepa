@@ -56,3 +56,23 @@ nav a.on { text-shadow: 0 0 10px var(--cyan); }
 .collab { margin-top: 10px; } .collab .boot-track { width: 100%; margin: 8px 0 0; }
 [data-motion="off"] .boot-track i { transition: none; }
 .brain-wrap.big { width: 100%; } .brain-wrap.big .brain-label { width: 100%; margin-top: 4px; } .brain-wrap.big::after { bottom: 30px; }
+
+/* ---- Structure v0.15 : barre d'application, panneaux HUD, navigation flottante ---- */
+html, body { background-image: linear-gradient(rgba(0,229,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,.045) 1px, transparent 1px), radial-gradient(120% 80% at 80% -10%, rgba(138,92,255,.25), transparent 55%), radial-gradient(90% 70% at 0% 110%, rgba(0,229,255,.16), transparent 60%); background-size: 32px 32px, 32px 32px, auto, auto; background-color: var(--bg); }
+main { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.appbar { position: sticky; top: calc(-16px - env(safe-area-inset-top)); z-index: 4; display: flex; align-items: center; gap: 10px; margin: calc(-16px - env(safe-area-inset-top)) -16px 14px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(5,7,13,.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(0,229,255,.3); }
+.appbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, transparent, var(--cyan), var(--violet), transparent); background-size: 200% 100%; animation: holo-flow calc(var(--d-cinematic) * 4 * var(--motion-scale)) linear infinite; }
+.appbar h1 { flex: 1; margin: 0; font-size: 1.05rem; }
+.appbar .brain-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.back { width: 40px; height: 40px; flex: none; border-radius: 12px; border: 1px solid rgba(0,229,255,.5); background: rgba(0,229,255,.1); color: var(--cyan); font-size: 1.6rem; line-height: 1; box-shadow: var(--glow); }
+.back:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.panel { background: linear-gradient(var(--cyan), var(--cyan)) top left / 16px 2px no-repeat, linear-gradient(var(--cyan), var(--cyan)) top left / 2px 16px no-repeat, linear-gradient(var(--violet), var(--violet)) bottom right / 16px 2px no-repeat, linear-gradient(var(--violet), var(--violet)) bottom right / 2px 16px no-repeat, var(--glass); border-radius: 16px; padding: 16px; margin: 12px 0; }
+.panel h2:first-child { margin-top: 0; }
+h2 { margin: 22px 0 8px; }
+.btnrow button:first-child { background: linear-gradient(135deg, #00b8d9, #6a4cff); border-color: transparent; font-weight: 700; color: #fff; }
+.btnrow button.ghost, .btnrow button.danger { background: transparent; font-weight: 400; color: var(--txt); } .btnrow button.danger { border-color: #ff5252; color: #ff8a8a; }
+nav { left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); border: 1px solid rgba(0,229,255,.4); border-radius: 22px; padding-bottom: 0; box-shadow: 0 0 22px rgba(0,229,255,.2), 0 8px 24px rgba(0,0,0,.5); overflow: hidden; }
+.chat { min-height: 40vh; } .composer { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 3; padding: 10px; border-radius: 18px; border: 1px solid rgba(0,229,255,.4); background: rgba(8,12,26,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.composer textarea { margin: 0 0 8px; min-height: 52px; } .composer .btnrow { margin: 0; } .composer .btnrow button { min-height: 44px; font-size: .8rem; }
+.link-row { display: flex; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.06); color: var(--txt); text-decoration: none; }
+[data-motion="lite"] .appbar, [data-motion="lite"] .composer { -webkit-backdrop-filter: none; backdrop-filter: none; } [data-motion="lite"] .appbar::after, [data-motion="off"] .appbar::after { animation: none; }

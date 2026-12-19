@@ -12,7 +12,7 @@ export const SCREENS = [
   { id: 'video',      titre: 'Générateur vidéo',        icone: '▶', etat: 'test', depend: 'HF_VIDEO_MODEL : modèle vidéo gratuit à choisir et tester' },
   { id: 'voix',       titre: 'Studio vocal',            icone: '♫', etat: 'test', depend: 'HF_TTS_MODEL à choisir ; clonage : synthèse non disponible' },
   { id: 'musique',    titre: 'Studio musical',          icone: '♪', etat: 'test', depend: 'HF_MUSIC_MODEL à choisir et tester' },
-  { id: 'montage',    titre: 'Éditeur multimédia',      icone: '✂', etat: 'a-brancher', depend: 'Media Studio (phase 09, CLI seulement)' },
+  { id: 'montage',    titre: 'Éditeur multimédia',      icone: '✂', etat: 'test', depend: 'Images et audio de tes Fichiers ; assemblage dans l’appareil (MediaRecorder, test réel à faire sur Android)' },
   { id: 'securite', court: 'Sécurité',   titre: 'Centre de sécurité',      icone: '⛨', etat: 'actif' },
   { id: 'modeles',    titre: 'Gestion des modèles',     icone: '⬢', etat: 'test', depend: 'Edge Functions de santé (test réel à faire)' },
   { id: 'historique', court: 'Historique', titre: 'Historique',              icone: '↺', etat: 'test', depend: 'Table generations (test réel à faire)' },
