@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+echo "== Python (phases 08 et 09) =="
+for d in tests/phase8 tests/phase9; do PYTHONPATH=src python3 -m unittest discover -s "$d"; done
+echo "== Node (phase 10) =="
+node --test tests/phase10/*.test.mjs
+echo "TOUS LES TESTS AUTOMATIQUES SONT PASSÉS"
