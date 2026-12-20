@@ -9,12 +9,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 export const MAX_BYTES = 50 * 1024 * 1024;
 export const MAX_MUSIC_SECONDS = 225;
+export const MIN_VIDEO_SECONDS = 2;
+export const MAX_VIDEO_SECONDS = 6;
 
 export function buildInput(kind: Kind, prompt: string, params: Record<string, unknown> = {}) {
   if (kind === "video") {
     const ar = ["16:9", "9:16", "1:1"].includes(String(params.aspect_ratio)) ? String(params.aspect_ratio) : "16:9";
+    const vs = Number(params.seconds);
+    const secs = Number.isFinite(vs) ? Math.min(MAX_VIDEO_SECONDS, Math.max(MIN_VIDEO_SECONDS, Math.round(vs))) : 5;
     return {
-      prompt, aspect_ratio: ar, resolution: "720p", num_frames: 121, frames_per_second: 24, num_inference_steps: 30,
+      prompt, aspect_ratio: ar, resolution: "720p", num_frames: secs * 24 + 1, frames_per_second: 24, num_inference_steps: 30,
       enable_safety_checker: true, enable_output_safety_checker: true,
     };
   }

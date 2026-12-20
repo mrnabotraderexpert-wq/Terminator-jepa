@@ -4,7 +4,7 @@ import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
-import { enqueueGen, cancelGen, watchGen, tracked, queueInfo, describe as describeGen, availability } from './gen.js';
+import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen } from './gen.js';
 import { overview as creditOverview, buyPack, checkOrder, watchOrder, describeOrder, safeUrl, payUrl as mayaPayUrl, genCost, plural, REASON_LABEL } from './credits.js';
 import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch } from './admin.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
@@ -29,7 +29,8 @@ const h = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const APP_VERSION = '0.25.0';
-const MUSIC_OPTS = [[10, '10 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [225, '3 min 45 s']];
+const MUSIC_RANGE = { min: 5, max: 225, def: 30 };
+const VIDEO_RANGE = { min: 2, max: 6, def: 5 };
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
 const motion = startMotion({ win: window });
 
@@ -249,7 +250,7 @@ function gestionView() {
   };
   const paint = (o) => {
     const [pEn, pEnRow] = toggle('Génération rapide payante activée', o.paid.enabled);
-    const pMode = h('select', { 'aria-label': 'Mode' }, [['fallback', 'Secours : payant seulement si aucun GPU gratuit'], ['always', 'Toujours payant (commercial)']].map(([v, l]) => h('option', { value: v, selected: v === o.paid.mode ? '' : false }, l)));
+    const pMode = h('select', { 'aria-label': 'Mode' }, [['always', 'Toujours payant']].map(([v, l]) => h('option', { value: v, selected: v === o.paid.mode ? '' : false }, l)));
     const pBud = num(o.paid.daily_budget_cents); const pVid = num(o.paid.user_daily_video); const pMus = num(o.paid.user_daily_music);
     const saveP = act(async () => {
       const patch = paidPatch({ enabled: pEn.checked, mode: pMode.value, budget: pBud.value, video: pVid.value, music: pMus.value });
@@ -316,7 +317,7 @@ function creditsView() {
     if (!o.enabled) { kids.push(h('p', { class: 'note' }, 'L’achat de crédits n’est pas encore ouvert.')); out.replaceChildren(...kids); return; }
     kids.push(h('div', { class: 'panel m-enter' }, h('b', {}, 'Génération rapide'),
       h('p', { class: 'note' }, `Vidéo : ${plural(o.costs.video)}. Musique : ${plural(o.costs.music_30s)} par tranche de 30 secondes.`),
-      h('p', { class: 'note' }, 'Les GPU gratuits restent gratuits (file d’attente, quotas du jour). Si une création rapide échoue ou est annulée, tes crédits sont remboursés automatiquement.')));
+      h('p', { class: 'note' }, 'Si une création échoue ou est annulée, tes crédits sont remboursés automatiquement.')));
     if (o.order) kids.push(orderCard({ ...o.order, id: o.order.id }));
     const packs = h('div', { class: 'packs' }, o.packs.map((p) => {
       const b = h('button', { type: 'button' }, h('span', {}, `${p.label} — ${plural(p.credits)}`), h('b', {}, `${p.price_fcfa} FCFA`));
@@ -341,23 +342,23 @@ function creditsView() {
 function genView(kind) {
   if (!session()) return [loginPanel()];
   const T = kind === 'video'
-    ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', opts: null, note: 'Vidéo d’environ 6 secondes. Sur un GPU gratuit, compte 20 à 40 minutes par vidéo, parfois plus.' }
-    : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', opts: MUSIC_OPTS, note: 'Jusqu’à 30 secondes : GPU gratuit, compte quelques minutes par morceau. Au-delà (jusqu’à 3 min 45 s) : génération longue, plus rapide, dans la limite des places du jour.' };
+    ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', dur: VIDEO_RANGE, note: 'Choisis la durée de 2 à 6 secondes (génération rapide). Compte quelques minutes par vidéo.' }
+    : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', dur: MUSIC_RANGE, note: 'Choisis la durée de 5 secondes à 3 min 45 s. Compte quelques minutes par morceau.' };
   const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
-  const secs = T.opts ? h('select', { 'aria-label': 'Durée' }, T.opts.map(([v, l]) => h('option', { value: v }, l))) : '';
+  const secs = h('input', { type: 'number', inputmode: 'numeric', min: T.dur.min, max: T.dur.max, step: 1, value: T.dur.def, 'aria-label': `Durée en secondes (${T.dur.min} à ${T.dur.max})` });
+  const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs);
+  const readSecs = () => { const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
-  const avail = h('p', { class: 'note' }, 'Vérification des GPU gratuits…');
   const wallet = h('p', { class: 'note' }); let walletInfo = null;
   const showWallet = () => {
     if (!walletInfo) return;
-    const c = genCost(walletInfo.costs, kind, secs ? secs.value : 0);
+    const c = genCost(walletInfo.costs, kind, readSecs() || 0);
     wallet.replaceChildren(`Solde : ${plural(walletInfo.balance)}.${c ? ` Génération rapide : ${plural(c)} pour cette demande.` : ''} `, h('a', { href: '#/credits' }, 'Recharger'));
   };
-  if (secs) secs.addEventListener('change', showWallet);
+  secs.addEventListener('input', showWallet);
   creditOverview().then((o) => { if (o && o.enabled) { walletInfo = o; showWallet(); } }).catch(() => { });
   const go = h('button', { type: 'button' }, T.go);
   const ac = new AbortController(); later(() => ac.abort());
-  queueInfo().then((i) => { avail.textContent = availability(i, kind); }).catch(() => { avail.textContent = 'Disponibilité des GPU inconnue.'; });
   const watch = (job) => {
     const msg = h('p', { class: 'note' }, 'En file d’attente…'); const bar = h('progress', { max: 100, value: 0 }); const holder = h('div', { class: 'gencard' });
     const stop = h('button', { type: 'button', class: 'ghost' }, 'Annuler');
@@ -373,15 +374,17 @@ function genView(kind) {
   };
   tracked(kind).forEach(watch);
   go.onclick = async () => {
-    const raw = prompt.value.trim(); if (!raw) return; err.textContent = ''; go.disabled = true;
-    try { const params = secs ? { seconds: Number(secs.value) } : {}; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
+    const raw = prompt.value.trim(); if (!raw) return; err.textContent = '';
+    const sec = readSecs(); if (sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
+    go.disabled = true;
+    try { const params = { seconds: sec }; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
     catch (e) {
-      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: secs ? { seconds: Number(secs.value) } : {} }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
+      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: { seconds: sec } }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
       else err.textContent = e.message;
     }
     go.disabled = false;
   };
-  return [h('div', { class: 'panel' }, prompt, secs, h('div', { class: 'btnrow' }, go), err, avail, wallet, h('p', { class: 'note' }, T.note)), out];
+  return [h('div', { class: 'panel' }, prompt, durLabel, h('div', { class: 'btnrow' }, go), err, wallet, h('p', { class: 'note' }, T.note)), out];
 }
 
 const CONSENT = 'Je confirme que cette voix est la mienne, ou que j’ai l’autorisation explicite de son titulaire. Je n’utiliserai jamais une voix pour tromper, usurper une identité ou frauder.';
@@ -770,7 +773,7 @@ function plusView() {
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {
-  const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (GPU gratuits externes, file d’attente).'],
+  const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (génération rapide).'],
     ['voix', 'Studio Voix', 'Synthèse vocale et profils vocaux avec consentement.'], ['musique', 'Studio Musique', 'Compose de la musique à partir d’une description.'], ['montage', 'Montage', 'Assemble tes images et ton audio en vidéo.']];
   return [h('div', { class: 'studios' }, L.map(([id, t, d], i) => {
     return h('a', { class: `scard s-${id} m-enter m-press m-glow`, href: `#/${id}`, vars: { '--i': i } }, ico(id === 'montage' ? 'montage' : id), h('span', { class: 'sc-txt' }, h('b', {}, t), h('small', {}, d)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')); }))];

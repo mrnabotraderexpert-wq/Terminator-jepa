@@ -43,6 +43,10 @@ test('entrées des modèles : bornées, sans rien copier de dangereux depuis le 
   assert.equal(buildInput('music', 'lofi', { seconds: 225 }).duration, 225);
   assert.equal(buildInput('music', 'lofi', { seconds: 100000 }).duration, 225);
   assert.equal(buildInput('music', 'lofi', { seconds: -4 }).duration, 5);
+  assert.equal(buildInput('video', 'a', {}).num_frames, 121);
+  assert.equal(buildInput('video', 'a', { seconds: 3 }).num_frames, 73);
+  assert.equal(buildInput('video', 'a', { seconds: 99 }).num_frames, 145);
+  assert.equal(buildInput('video', 'a', { seconds: 0 }).num_frames, 49);
   assert.equal(buildInput('music', 'lofi', {}).duration, 20);
   assert.equal(buildInput('music', 'lofi', {}).lyrics, '[inst]');
 });
