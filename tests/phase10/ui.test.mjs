@@ -7,18 +7,14 @@ import { parseHash, getScreen } from '../../ui/router.js';
 const ui = (p) => new URL(`../../ui/${p}`, import.meta.url);
 const read = (p) => readFileSync(ui(p), 'utf8');
 
-test('les 22 écrans du cahier des charges existent, ids uniques', () => {
-  assert.equal(SCREENS.length, 22);
-  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 22);
-});
-test('tout écran non actif déclare de quoi il dépend (rien de fictif)', () => {
-  for (const s of SCREENS) if (s.etat !== 'actif') assert.ok(s.depend, s.id);
-  for (const s of SCREENS) assert.ok(['actif', 'test', 'a-brancher', 'demo'].includes(s.etat), s.id);
+test('les écrans existent, ids uniques', () => {
+  assert.equal(SCREENS.length, 20);
+  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 20);
 });
 test('la navigation ne pointe que vers des écrans existants', () => NAV.forEach((id) => assert.equal(getScreen(id).id, id)));
 test('routeur : valide, inconnu, vide et tentative d’injection => accueil sûr', () => {
-  assert.equal(parseHash('#/jepa'), 'jepa');
-  assert.equal(parseHash('#/jepa?x=1'), 'jepa');
+  assert.equal(parseHash('#/chat'), 'chat');
+  assert.equal(parseHash('#/chat?x=1'), 'chat');
   for (const bad of ['', '#', '#/inconnu', '#/<script>alert(1)</script>', undefined]) assert.equal(parseHash(bad), 'accueil');
 });
 test('manifest PWA valide et icônes présentes', () => {
@@ -38,7 +34,7 @@ test('index.html référence des fichiers existants et le motion est chargé ava
   assert.ok(html.indexOf('motion/motion.css') < html.indexOf('app.css'));
 });
 test('aucune dépendance externe : pas d’URL http(s) dans l’interface', () => {
-  for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'router.js', 'screens.js', 'data/contract.js', 'data/demo.js', 'data/source.js', 'viz/jepa.js', 'viz/agents.js']) assert.ok(!/https?:\/\//.test(read(f)), f);
+  for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'router.js', 'screens.js', 'viz/robot.js', 'viz/agents.js']) assert.ok(!/https?:\/\//.test(read(f)), f);
 });
 import { readdirSync } from 'node:fs';
 test('le service worker liste TOUS les fichiers de l’interface (hors-ligne complet)', () => {

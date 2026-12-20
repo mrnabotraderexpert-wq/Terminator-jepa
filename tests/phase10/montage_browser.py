@@ -1,4 +1,3 @@
-"""Test réel Chromium du montage : python3 -m http.server 8767 --directory ui & puis python3 tests/phase10/montage_browser.py"""
 from playwright.sync_api import sync_playwright
 JS = """async () => {
   const { renderSlideshow } = await import('/montage.js');

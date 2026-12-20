@@ -1,6 +1,3 @@
-// Passerelle vers les Edge Functions Supabase EXISTANTES (gemini-chat, agent-run, marketing).
-// Elles ne sont ni remplacées ni modifiées : le Worker valide l'entrée, limite les abus, puis transmet
-// le jeton de l'utilisateur tel quel (la fonction re-vérifie l'utilisateur ; la RLS reste appliquée).
 import { HttpError, readJson, json } from '../lib/http.js';
 import { assertFree } from '../lib/services.js';
 
@@ -35,8 +32,8 @@ export const proxyRoutes = Object.keys(ROUTES);
 
 export async function proxy(name, request, env, user) {
   const r = ROUTES[name];
-  if (!assertFree(env, r.service)) throw new HttpError(403, 'service_blocked', 'Service bloqué par le mode strictement gratuit.');
-  const body = r.build(await readJson(request, r.max)); // champs recopiés un par un : rien d'autre n'est transmis
+  if (!assertFree(env, r.service)) throw new HttpError(403, 'service_blocked', 'Cette fonctionnalité est momentanément indisponible.');
+  const body = r.build(await readJson(request, r.max));
   let up;
   try {
     up = await fetch(`${env.SUPABASE_URL}/functions/v1/${r.fn}`, {
@@ -45,13 +42,18 @@ export async function proxy(name, request, env, user) {
       body: JSON.stringify(body),
     });
   } catch (e) {
-    throw new HttpError(504, e?.name === 'TimeoutError' ? 'upstream_timeout' : 'upstream_unreachable', 'Le service ne répond pas.');
+    throw new HttpError(504, e?.name === 'TimeoutError' ? 'upstream_timeout' : 'upstream_unreachable', 'Veuillez réessayer dans quelques instants.');
   }
   const d = await up.json().catch(() => null);
-  if (!d || typeof d !== 'object') throw new HttpError(502, 'upstream_bad_response', 'Réponse du service invalide.');
+  if (!d || typeof d !== 'object') throw new HttpError(502, 'upstream_bad_response', 'Votre demande n’a pas pu être traitée.');
   if (!up.ok) {
-    const status = [400, 401, 404, 409, 429, 501].includes(up.status) ? up.status : 502;
-    return json({ error: String(d.error || 'Erreur du service').slice(0, 300), code: 'upstream_error', ...(d.detail ? { detail: String(d.detail).slice(0, 300) } : {}) }, status);
+    if (up.status === 429) throw new HttpError(429, 'quota_exceeded', 'Limite quotidienne atteinte. Veuillez réessayer plus tard.');
+    if (up.status === 401) throw new HttpError(401, 'unauthenticated', 'Veuillez vous reconnecter.');
+    if (up.status === 404) throw new HttpError(404, 'not_found', 'Élément introuvable.');
+    if (up.status === 409) throw new HttpError(409, 'conflict', 'Cette action n’est plus possible dans l’état actuel.');
+    if (up.status === 501) throw new HttpError(501, 'not_available', 'Cette fonctionnalité est momentanément indisponible.');
+    if (up.status === 400) throw new HttpError(400, 'invalid_input', 'Votre demande n’a pas pu être traitée.');
+    throw new HttpError(502, 'upstream_error', 'Une erreur est survenue. Veuillez réessayer.');
   }
   return json(d);
 }

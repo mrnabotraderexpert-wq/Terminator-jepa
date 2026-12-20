@@ -1,0 +1,96 @@
+
+
+import { rpc, signedUrl, callFunction } from './api.js';
+
+const KEY = 'terminator.genjobs';
+const TERMINAL = new Set(['done', 'failed', 'cancelled', 'expired']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const KINDS = ['video', 'music'];
+
+const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
+const save = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l.slice(-20))); } catch {  } };
+export const tracked = (kind) => load().filter((j) => !kind || j.kind === kind);
+export const track = (job) => { const l = load().filter((j) => j.id !== job.id); l.push({ id: job.id, kind: job.kind, prompt: String(job.prompt || '').slice(0, 200), paid: !!job.paid }); save(l); };
+export const untrack = (id) => save(load().filter((j) => j.id !== id));
+
+export async function enqueueGen(kind, prompt, params = {}) {
+  if (!KINDS.includes(kind)) throw new Error('Ce type de création n’est pas pris en charge.');
+  const d = await rpc('gen_enqueue', { p_kind: kind, p_prompt: String(prompt ?? ''), p_params: params });
+  track({ id: d.id, kind, prompt, paid: d.paid });
+  if (d.paid) await paidCall('submit', d.id);
+  return d;
+}
+export async function paidCall(action, id) {
+  try { return await callFunction('gen-paid', { action, job_id: id }); } catch { return null; }
+}
+export async function pollGen(id) {
+  if (!UUID.test(String(id))) throw new Error('Demande invalide.');
+  return rpc('gen_poll', { p_job: id });
+}
+export async function cancelGen(id) {
+  if (!UUID.test(String(id))) throw new Error('Demande invalide.');
+  const r = await rpc('gen_cancel', { p_job: id });
+  if (tracked().some((j) => j.id === id && j.paid)) await paidCall('cancel', id);
+  untrack(id);
+  return r;
+}
+export const queueInfo = async () => rpc('gen_queue_info', {});
+
+export function describe(job) {
+  if (!job) return { text: 'Demande introuvable.', pct: 0, final: true };
+  const pct = Math.max(0, Math.min(100, Number(job.progress) || 0));
+  switch (job.status) {
+    case 'queued': {
+      if (job.backend === 'paid') return { text: 'Préparation de ta création… Tu peux fermer l’application : le résultat sera dans Fichiers.', pct: 0, final: false };
+      const retry = job.attempts > 0 && job.detail ? ` ${job.detail}.` : '';
+      return { text: `En file d’attente${job.position ? ` (n° ${job.position})` : ''}.${retry} Tu peux fermer l’application : le résultat sera dans Fichiers.`, pct: 0, final: false };
+    }
+    case 'running':
+      if (job.backend === 'paid') return { text: 'Génération rapide en cours… compte quelques minutes.', pct: null, final: false };
+      return { text: `Génération en cours… ${pct} %`, pct, final: false };
+    case 'done': return { text: 'Terminée.', pct: 100, final: true };
+    case 'cancelled': return { text: 'Demande annulée.', pct, final: true };
+    case 'expired': return { text: job.detail || 'Aucun GPU gratuit disponible dans les 24 h. Réessaie plus tard.', pct, final: true };
+    case 'failed': return { text: job.detail || 'La génération a échoué. Réessaie.', pct, final: true };
+    case 'offline': return { text: 'Connexion perdue : nouvelle tentative…', pct: 0, final: false };
+    default: return { text: 'Statut inconnu.', pct, final: false };
+  }
+}
+export function availability(info, kind) {
+  if (!info) return 'Disponibilité inconnue.';
+  const n = kind === 'video' ? info.video_online : info.music_online;
+  if (info.paid_active && (info.paid_mode === 'always' || !(n > 0))) return 'Génération rapide activée : ta demande démarre tout de suite, dans la limite des places du jour.';
+  if (n > 0) return `${n} GPU gratuit${n > 1 ? 's' : ''} connecté${n > 1 ? 's' : ''}. ${info.queued || 0} demande(s) en attente.`;
+  return 'Aucun GPU gratuit connecté pour le moment : ta demande attendra (24 h maximum) qu’un GPU se connecte.';
+}
+
+const defaultSleep = (ms, signal) => new Promise((res) => {
+  const t = setTimeout(res, ms);
+  if (signal) signal.addEventListener('abort', () => { clearTimeout(t); res(); }, { once: true });
+});
+export async function watchGen(id, { onUpdate = () => {}, signal, sleep = defaultSleep, now = Date.now, paid = paidCall } = {}) {
+  const t0 = now(); let offlineDelay = 3000; let lastSubmit = -Infinity; let lastCheck = -Infinity;
+  for (;;) {
+    if (signal?.aborted) return { aborted: true };
+    let job; let offline = false;
+    try { job = await pollGen(id); offlineDelay = 3000; }
+    catch (e) { if (e instanceof TypeError) offline = true; else throw e; }
+    if (offline) { onUpdate({ status: 'offline' }); offlineDelay = Math.min(offlineDelay * 2, 30000); await sleep(offlineDelay, signal); continue; }
+    if (!job) { untrack(id); throw new Error('Demande introuvable.'); }
+    if (TERMINAL.has(job.status)) {
+      untrack(id);
+      if (job.status === 'done' && job.result_path) {
+        try { job = { ...job, url: await signedUrl('creations', job.result_path) }; }
+        catch (e) { if (e instanceof TypeError) { onUpdate({ ...job, resultUnreachable: true }); return job; } throw e; }
+      }
+      onUpdate(job); return job;
+    }
+    onUpdate(job);
+    if (job.backend === 'paid') {
+      if (job.status === 'queued' && !(job.attempts > 0) && now() - lastSubmit >= 20000) { lastSubmit = now(); await paid('submit', id); }
+      else if (job.status === 'running' && now() - lastCheck >= 10000) { lastCheck = now(); await paid('check', id); }
+    }
+    const waited = now() - t0;
+    await sleep(waited < 120000 ? 3000 : waited < 600000 ? 8000 : 15000, signal);
+  }
+}

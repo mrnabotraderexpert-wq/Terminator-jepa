@@ -1,5 +1,3 @@
-// Tests du Worker Cloudflare. ATTENTION : Supabase et Workers AI sont SIMULÉS ici (aucun réseau).
-// Ils valident la logique, la validation d'entrée et la sécurité du Worker — PAS les services réels.
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -57,12 +55,10 @@ test('le site statique reste servi tel quel (hors /api)', async () => {
   assert.equal(await res.text(), 'STATIC:/index.html');
 });
 
-test('/api/health : public, booléens seulement, aucune valeur de secret', async () => {
+test('/api/health : public et minimal (aucune information d’infrastructure)', async () => {
   const res = await call(req('/api/health', { method: 'GET', auth: false }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET }));
-  const t = await res.text();
   assert.equal(res.status, 200);
-  assert.ok(!t.includes(SECRET) && !t.includes('pub-key'));
-  assert.equal(JSON.parse(t).secrets_present.service_role, true);
+  assert.deepEqual(await res.json(), { ok: true });
 });
 
 test('authentification : sans jeton 401 ; jeton refusé par Supabase 401 ; aucune route privée ouverte', async () => {
@@ -108,7 +104,9 @@ test('erreur amont (quota Gemini) remontée sans être inventée ni déformée',
   upstream.fn = () => Response.json({ error: 'Quota quotidien atteint (protection anti-dépassement)' }, { status: 429 });
   const res = await call(req('/api/chat', { body: { message: 'x' } }));
   assert.equal(res.status, 429);
-  assert.match((await res.json()).error, /Quota quotidien/);
+  const d = await res.json();
+  assert.match(d.error, /Limite quotidienne atteinte/);
+  assert.ok(!/gemini|google|quota quotidien atteint \(protection/i.test(JSON.stringify(d)));
 });
 
 test('amont injoignable / réponse non JSON : erreurs propres, pas de fuite', async () => {
@@ -138,7 +136,7 @@ test('image : chemin complet (quota lu, modèle, stockage au nom de l’utilisat
   assert.ok(d.path.startsWith('user-1/') && d.url.startsWith('https://sb.test/storage/v1/'));
   assert.equal(d.usage_recorded, true);
   const up = calls.find((c) => c.url.includes('/storage/v1/object/creations/'));
-  assert.equal(up.opts.headers.Authorization, `Bearer ${JWT}`); // jeton utilisateur, pas service_role
+  assert.equal(up.opts.headers.Authorization, `Bearer ${JWT}`);
   assert.ok(!JSON.stringify(d).includes(SECRET));
   const rec = calls.filter((c) => c.url.includes('/rest/v1/') && c.opts.method === 'POST');
   assert.equal(rec.length, 2);
@@ -205,7 +203,7 @@ test('vision : type et contenu vérifiés (octets magiques), taille bornée', as
   const ok = await call(req('/api/vision', { body: { image: `data:image/png;base64,${png}`, question: 'quoi ?' } }), env({ AI: { run: async () => ({ response: 'Un carré.' }) } }));
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).answer, 'Un carré.');
-  assert.equal((await call(req('/api/vision', { body: { image: `data:image/png;base64,${jpeg}` } }))).status, 400); // JPEG déguisé en PNG
+  assert.equal((await call(req('/api/vision', { body: { image: `data:image/png;base64,${jpeg}` } }))).status, 400);
   assert.equal((await call(req('/api/vision', { body: { image: 'data:text/html;base64,PHNjcmlwdD4=' } }))).status, 400);
   assert.equal((await call(req('/api/vision', { body: { image: 'https://evil/x.png' } }))).status, 400);
 });
@@ -219,12 +217,13 @@ test('tts : validation de la langue et stockage audio', async () => {
 });
 
 test('mode strictement gratuit : Hugging Face et générations payantes bloqués, aucune route HF', async () => {
-  const st = await (await call(req('/api/status', { method: 'GET' }))).json();
+  const admin = env({ ADMIN_USER_IDS: 'x, user-1' });
+  const st = await (await call(req('/api/admin/status', { method: 'GET' }), admin)).json();
   const by = Object.fromEntries(st.services.map((s) => [s.id, s]));
   assert.equal(st.strict_free, true);
   for (const id of ['huggingface', 'video-gen', 'music-gen']) { assert.equal(by[id].available, false, id); assert.equal(by[id].cost, 'paid'); }
   assert.equal(by['workers-ai-image'].available, true);
-  assert.equal(by['gemini'].cost, 'conditional'); // gratuité non vérifiable : affichée comme telle
+  assert.equal(by['gemini'].cost, 'conditional');
   assert.equal((await call(req('/api/hf-image', { body: { prompt: 'x' } }))).status, 404);
   assert.ok(!calls.some((c) => c.url.includes('huggingface')));
 });
@@ -234,7 +233,8 @@ test('sans binding AI : service indisponible déclaré, pas de faux résultat', 
   const res = await call(req('/api/image', { body: { prompt: 'x' } }), e);
   assert.equal(res.status, 503);
   const st = await (await call(req('/api/status', { method: 'GET' }), e)).json();
-  assert.equal(st.services.find((s) => s.id === 'workers-ai-image').available, false);
+  assert.equal(st.features.image, false);
+  assert.equal(st.features.video, false);
 });
 
 test('CORS : origine inconnue refusée (403), APK Capacitor autorisée, préflight géré', async () => {
@@ -261,7 +261,6 @@ test('en-têtes de sécurité sur les réponses API', async () => {
   assert.equal(res.headers.get('Cache-Control'), 'no-store');
 });
 
-// ---- Sécurité du dépôt ----
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const b64url = (s) => Buffer.from(s).toString('base64url');
 
@@ -269,7 +268,6 @@ test('aucune clé service_role ni JWT service dans le frontend (ui/) ni dans wra
   const files = [...walk('ui').filter((f) => /\.(js|html|json|css|webmanifest)$/.test(f)), 'wrangler.jsonc'];
   for (const f of files) {
     const t = readFileSync(f, 'utf8');
-    // Tout JWT présent doit être une clé publique (role anon/authenticated), jamais service_role.
     for (const tok of t.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g) || []) {
       const role = (() => { try { return JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString()).role; } catch { return null; } })();
       assert.ok(role !== 'service_role', `JWT service_role dans ${f}`);
@@ -286,4 +284,103 @@ test('wrangler.jsonc : nom conservé, API d’abord, site statique intact, mode 
   assert.deepEqual(c.assets.run_worker_first, ['/api/*']);
   assert.equal(c.vars.STRICT_FREE, 'true');
   assert.ok(!Object.keys(c.vars).some((k) => /SECRET|SERVICE|TOKEN|PRIVATE/i.test(k)));
+});
+
+test('traduction : langues vérifiées, résultat renvoyé', async () => {
+  let input;
+  const e = env({ AI_TRANSLATE_MODEL: '@cf/test/t', AI: { run: async (m, i) => { input = i; return { translated_text: 'Hello' }; } } });
+  const res = await call(req('/api/translate', { body: { text: 'Bonjour', target: 'en' } }), e);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).translation, 'Hello');
+  assert.deepEqual(input, { text: 'Bonjour', source_lang: 'fr', target_lang: 'en' });
+  assert.equal((await call(req('/api/translate', { body: { text: 'x', target: 'xx' } }), e)).status, 400);
+  assert.equal((await call(req('/api/translate', { body: { text: 'x'.repeat(2001), target: 'en' } }), e)).status, 400);
+});
+
+test('reconnaissance vocale : format audio vérifié par octets, taille bornée, texte renvoyé', async () => {
+  const wav = Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45, 1, 2, 3]).toString('base64');
+  const e = env({ AI_STT_MODEL: '@cf/test/s', AI: { run: async (m, i) => { assert.ok(Array.isArray(i.audio)); return { text: 'bonjour tout le monde' }; } } });
+  const ok = await call(req('/api/stt', { body: { audio: `data:audio/wav;base64,${wav}` } }), e);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).text, 'bonjour tout le monde');
+  assert.equal((await call(req('/api/stt', { body: { audio: `data:audio/wav;base64,${jpeg}` } }), e)).status, 400);
+  assert.equal((await call(req('/api/stt', { body: { audio: 'https://x/y.wav' } }), e)).status, 400);
+  const silent = env({ AI: { run: async () => ({ text: '' }) } });
+  assert.equal((await call(req('/api/stt', { body: { audio: `data:audio/wav;base64,${wav}` } }), silent)).status, 422);
+});
+
+test('administration : réservée aux identifiants désignés côté serveur (404 pour les autres)', async () => {
+  assert.equal((await call(req('/api/admin/status', { method: 'GET' }))).status, 404);
+  assert.equal((await call(req('/api/admin/status', { method: 'GET' }), env({ ADMIN_USER_IDS: 'quelquun-d-autre' }))).status, 404);
+  assert.equal((await call(req('/api/admin/status', { method: 'GET', auth: false }), env({ ADMIN_USER_IDS: 'user-1' }))).status, 401);
+  const ok = await call(req('/api/admin/status', { method: 'GET' }), env({ ADMIN_USER_IDS: 'user-1', SUPABASE_SERVICE_ROLE_KEY: SECRET }));
+  const t = await ok.text();
+  assert.equal(ok.status, 200);
+  assert.ok(!t.includes(SECRET));
+  assert.equal(JSON.parse(t).secrets_present.service_role, true);
+});
+
+test('statut utilisateur : fonctionnalités seulement, sans fournisseur, modèle ni quota', async () => {
+  const t = await (await call(req('/api/status', { method: 'GET' }))).text();
+  assert.ok(JSON.parse(t).features.image === true);
+  assert.ok(!/gemini|cloudflare|workers|hugging|supabase|flux|whisper|melo|m2m|@cf|neuron|quota|limit/i.test(t), t);
+});
+
+test('masquage : aucune réponse d’erreur ne contient de terme technique d’infrastructure', async () => {
+  const TECH = /gemini|google|hugging|cloudflare|workers ai|supabase|postgres|deno|flux|whisper|neuron|@cf|stack|token|jeton|http \d|provider|fournisseur|modèle/i;
+  const e = env({ RATE_LIMIT_PER_MINUTE: '1000' });
+  const bad = [];
+  const scenarios = [
+    () => call(req('/api/chat', { body: { message: 'x' }, auth: false }), e),
+    () => call(req('/api/image', { body: { prompt: 'x' } }), env({ RATE_LIMIT_PER_MINUTE: '1000', AI: { run: async () => { throw new Error('neurons exceeded Cloudflare Workers AI'); } } })),
+    () => call(req('/api/image', { body: { prompt: 'x' } }), env({ RATE_LIMIT_PER_MINUTE: '1000', AI: { run: async () => { throw new Error('model @cf/x not found'); } } })),
+    () => call(req('/api/image', { body: { prompt: 'x' } }), env({ RATE_LIMIT_PER_MINUTE: '1000', AI: { run: async () => ({ image: Buffer.from('nope').toString('base64') }) } })),
+    () => { upstream.fn = () => Response.json({ error: 'Gemini HTTP 500 : google internal' }, { status: 502 }); return call(req('/api/chat', { body: { message: 'x' } }), e); },
+    () => { upstream.fn = () => Response.json({ error: 'Gemini HTTP 429 : quota' }, { status: 429 }); return call(req('/api/chat', { body: { message: 'x' } }), e); },
+    () => { upstream.fn = () => Response.json({ error: 'relation \"x\" violates', detail: 'postgres' }, { status: 500 }); return call(req('/api/agent-run', { body: { agent: 'a', task: 't' } }), e); },
+    () => { upstream.fn = () => Response.json({ error: 'Publication impossible : aucune intégration officielle (Facebook…)' }, { status: 501 }); return call(req('/api/marketing', { body: { action: 'publish' } }), e); },
+    () => { upstream.used = 99; return call(req('/api/image', { body: { prompt: 'x' } }), e); },
+    () => { upstream.storageStatus = 500; return call(req('/api/image', { body: { prompt: 'x' } }), e); },
+  ];
+  for (const sc of scenarios) { upstream = {}; const r = await sc(); const t = await r.text(); if (r.status < 400) bad.push('statut inattendu ' + r.status); if (TECH.test(t)) bad.push(t); }
+  assert.deepEqual(bad, []);
+});
+
+const pdf = Buffer.from('%PDF-1.4 test').toString('base64');
+const okGemini = () => Response.json({ reply: 'Réponse Gemini', conversation_id: '11111111-1111-1111-1111-111111111111' });
+test('ask : PDF transmis à Gemini avec le jeton utilisateur, champs recopiés un par un', async () => {
+  upstream.fn = okGemini;
+  const res = await call(req('/api/ask', { body: { task: 'pdf', mime: 'application/pdf', data: pdf, question: ' Résume ', evil: 'x' } }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { reply: 'Réponse Gemini', conversation_id: '11111111-1111-1111-1111-111111111111' });
+  const c = calls.find((x) => x.url.endsWith('/functions/v1/gemini-multimodal'));
+  assert.deepEqual(JSON.parse(c.opts.body), { kind: 'pdf', mime: 'application/pdf', data: pdf, question: 'Résume' });
+  assert.equal(c.opts.headers.Authorization, `Bearer ${JWT}`);
+  assert.ok(!JSON.stringify(calls).includes(SECRET));
+});
+test('ask : validation (task, contenu PDF, image déguisée, base64, conversation_id)', async () => {
+  const bad = (body) => call(req('/api/ask', { body })).then((r) => r.status);
+  assert.equal(await bad({ task: 'video', data: pdf }), 400);
+  assert.equal(await bad({ task: 'pdf', mime: 'application/pdf', data: png }), 400);
+  assert.equal(await bad({ task: 'image', mime: 'image/png', data: jpeg }), 400);
+  assert.equal(await bad({ task: 'image', mime: 'image/png', data: 'pas du base64 !' }), 400);
+  assert.equal(await bad({ task: 'pdf', mime: 'application/pdf', data: pdf, conversation_id: "1' or 1=1" }), 400);
+});
+test('ask : image — si Gemini échoue, secours Workers AI ; la réponse ne révèle aucun moteur', async () => {
+  upstream.fn = () => new Response('{"error":"Gemini HTTP 429 quota"}', { status: 429 });
+  const res = await call(req('/api/ask', { body: { task: 'image', mime: 'image/png', data: png } }), env({ AI: { run: async () => ({ response: 'Un carré.' }) } }));
+  assert.equal(res.status, 200);
+  const t = await res.text();
+  assert.equal(JSON.parse(t).reply, 'Un carré.');
+  assert.ok(!/gemini|workers|cloudflare|@cf|model/i.test(t));
+});
+test('ask : PDF — aucun secours ; erreur Gemini masquée, quota => 429 public', async () => {
+  upstream.fn = () => new Response('{"error":"Gemini HTTP 500 interne"}', { status: 500 });
+  let res = await call(req('/api/ask', { body: { task: 'pdf', mime: 'application/pdf', data: pdf } }));
+  assert.equal(res.status, 502);
+  assert.ok(!/gemini|500|interne/i.test(await res.text()));
+  upstream.fn = () => new Response('{}', { status: 429 });
+  res = await call(req('/api/ask', { body: { task: 'pdf', mime: 'application/pdf', data: pdf } }));
+  assert.equal(res.status, 429);
+  assert.ok(!calls.some((x) => x.url.includes('/rest/v1/') && x.opts.method === 'POST' && /workers-ai/.test(String(x.opts.body))));
 });

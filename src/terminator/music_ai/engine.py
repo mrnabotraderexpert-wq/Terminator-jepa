@@ -1,4 +1,3 @@
-"""Adaptateur MusicGen local ; n'autorise pas le téléchargement des poids."""
 from __future__ import annotations
 import os
 from pathlib import Path
@@ -20,7 +19,6 @@ class MusicEngine:
     def _load(self):
         if self._model is not None:
             return
-        # Force les bibliothèques Hugging Face à fonctionner sans accès réseau.
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
         try:

@@ -9,8 +9,8 @@ class CliErrors(unittest.TestCase):
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 2)
         self.assertTrue(r.stderr.startswith("Erreur:"))
-        self.assertNotIn("\\n", r.stderr)      # pas de « \n » littéral affiché
-        self.assertTrue(r.stderr.endswith("\n"))  # vraie fin de ligne
+        self.assertNotIn("\\n", r.stderr)
+        self.assertTrue(r.stderr.endswith("\n"))
 
 if __name__ == "__main__":
     unittest.main()

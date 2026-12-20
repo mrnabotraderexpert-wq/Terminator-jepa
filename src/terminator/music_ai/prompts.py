@@ -1,4 +1,3 @@
-"""Prompts musicaux et styles de départ pour le studio TERMINATOR."""
 from dataclasses import dataclass
 
 MUSIC_STYLES = {

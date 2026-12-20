@@ -26,3 +26,8 @@ Servir le dossier `ui/` avec n'importe quel serveur statique (HTTPS requis pour 
 
 ## Fusion des futures phases
 Chaque phase garde son dossier : `src/terminator/<module>/`, `tests/phaseN/`, `docs/PHASE-NN.md`. Ne rien supprimer ; ajouter les tests de la phase à `scripts/test_all.sh`.
+
+
+## Vidéo et musique IA (GPU gratuits externes)
+Voir `docs/GPU-GRATUIT.md` : file d'attente Supabase + worker Kaggle/Colab (`kaggle/terminator-gpu-worker.ipynb`).
+Option payante (éteinte par défaut) : `docs/GPU-PAYANT.md` — GPU à l'usage derrière la même file, avec budget et plafonds.

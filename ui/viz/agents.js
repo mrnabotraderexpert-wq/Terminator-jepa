@@ -1,6 +1,5 @@
 export const STATUS_COLORS = { attente: '#8aa0b8', preparation: '#ffb020', cours: '#00e5ff', validation: '#ff4fd8', terminee: '#3ddc84', echouee: '#ff5252', annulee: '#5a6b7d' };
 const ABBR = { principal: 'PR', recherche: 'RE', analyse: 'AN', programmation: 'PG', planification: 'PL', memoire: 'ME', securite: 'SE', image: 'IM', video: 'VI', vocal: 'VO', musical: 'MS', multimedia: 'MM', motion: 'MD' };
-/** Dessine les agents en anneau autour de l'agent principal, avec anneau de progression et échanges récents. */
 export function drawAgents(g, s, w, h) {
   g.clearRect(0, 0, w, h);
   const cx = w / 2; const cy = h / 2; const R = Math.min(w, h) / 2 - 26; const pos = {};

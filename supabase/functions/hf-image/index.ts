@@ -1,6 +1,3 @@
-// ARCHIVÉ À L'IDENTIQUE (version 2 déployée). DÉCONSEILLÉ : Hugging Face Inference Providers n'offre plus de crédit gratuit
-// (HTTP 402 sans achat de crédits ; avec crédits achetés, les appels sont FACTURÉS). L'interface n'envoie plus rien ici
-// pour image/voix (Worker Cloudflare) ni pour musique/vidéo. Conservée pour ne rien supprimer ; voir docs/AUDIT.md.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -24,7 +21,6 @@ const TOKEN_NAMES = ["HF_TOKEN", "HUGGINGFACE_API_KEY", "HUGGING_FACE_API_KEY", 
 const hfToken = () => { for (const n of TOKEN_NAMES) { const v = Deno.env.get(n); if (v) return v; } return null; };
 const MODEL_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
-// kind demandé -> secret du modèle, type de génération enregistré, famille MIME attendue
 const KINDS: Record<string, { env: string; gen: string; mime: string }> = {
   image: { env: "HF_IMAGE_MODEL", gen: "image", mime: "image/" },
   tts: { env: "HF_TTS_MODEL", gen: "voice", mime: "audio/" },

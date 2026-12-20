@@ -1,9 +1,7 @@
-// Choix du profil d'animation : off < lite < standard < rich.
 export const ORDER = ['off', 'lite', 'standard', 'rich'];
 const rank = (p) => ORDER.indexOf(p);
 const lower = (a, b) => (rank(a) <= rank(b) ? a : b);
 
-/** Plafond matériel/système : ce que l'appareil peut raisonnablement afficher. */
 export function deviceCap(env = {}) {
   const lowBattery = env.batteryLevel != null && env.batteryLevel < 0.15 && !env.charging;
   if (env.saveData || env.batterySaver || lowBattery) return 'lite';
@@ -14,13 +12,12 @@ export function deviceCap(env = {}) {
   return 'rich';
 }
 
-/**
- * env      : { prefersReducedMotion, saveData, batterySaver, batteryLevel, charging,
- *              deviceMemory, hardwareConcurrency, webgl }
- * settings : { motion: 'auto'|'off'|'lite'|'standard'|'rich', force: bool }
- * Règles : réduction d'animations (système ou choix utilisateur) => 'off', toujours.
- * Le choix utilisateur peut baisser le profil ; il ne peut le monter que si force=true.
- */
+
+
+
+
+
+
 export function chooseProfile(env = {}, settings = {}) {
   const pref = ORDER.includes(settings.motion) ? settings.motion : 'auto';
   if (env.prefersReducedMotion || pref === 'off') return 'off';
@@ -30,5 +27,5 @@ export function chooseProfile(env = {}, settings = {}) {
 }
 
 export const allow3d = (profile, env = {}) => profile === 'rich' && !!env.webgl;
-export const downgrade = (p) => (rank(p) > 1 ? ORDER[rank(p) - 1] : p); // jamais sous 'lite' automatiquement
+export const downgrade = (p) => (rank(p) > 1 ? ORDER[rank(p) - 1] : p);
 export const upgrade = (p, cap) => (rank(p) < rank(cap) ? ORDER[rank(p) + 1] : p);

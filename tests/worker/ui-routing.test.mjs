@@ -1,4 +1,3 @@
-// Routage côté interface (fetch simulé) : image/voix -> Worker ; musique/vidéo -> jamais envoyées à Hugging Face ; chat -> Supabase.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -34,8 +33,8 @@ test('voix : texte envoyé au Worker (/api/tts)', async () => {
 });
 test('musique et vidéo : refusées côté interface, aucune requête réseau (aucune dépense possible)', async () => {
   calls.length = 0;
-  await assert.rejects(() => api.callFunction('hf-image', { kind: 'music', prompt: 'x' }), /Indisponible en mode gratuit/);
-  await assert.rejects(() => api.callFunction('hf-image', { kind: 'video', prompt: 'x' }), /Indisponible en mode gratuit/);
+  await assert.rejects(() => api.callFunction('hf-image', { kind: 'music', prompt: 'x' }), /momentanément indisponible/);
+  await assert.rejects(() => api.callFunction('hf-image', { kind: 'video', prompt: 'x' }), /momentanément indisponible/);
   assert.equal(calls.length, 0);
 });
 test('chat : reste sur l’Edge Function Supabase existante', async () => {

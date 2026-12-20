@@ -34,13 +34,13 @@ test("le choix utilisateur ne dépasse pas l'appareil sans force", () => {
 test('gouverneur : baisse si lent, remonte après fenêtres stables, jamais sous lite', () => {
   const seen = [];
   const g = new FrameGovernor({ profile: 'rich', frames: 10, goodWindows: 2, onChange: (p) => seen.push(p) });
-  for (let i = 0; i < 10; i++) g.record(40); // 25 fps
+  for (let i = 0; i < 10; i++) g.record(40);
   assert.equal(g.profile, 'standard');
   for (let i = 0; i < 20; i++) g.record(40);
   assert.equal(g.profile, 'lite');
   for (let i = 0; i < 40; i++) g.record(40);
   assert.equal(g.profile, 'lite');
-  for (let i = 0; i < 20; i++) g.record(16); // fluide : 2 fenêtres => remonte d'un cran
+  for (let i = 0; i < 20; i++) g.record(16);
   assert.equal(g.profile, 'standard');
   assert.deepEqual(seen.slice(0, 2), ['standard', 'lite']);
 });

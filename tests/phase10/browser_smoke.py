@@ -1,4 +1,3 @@
-"""Test réel dans Chromium (facultatif). Usage : python3 -m http.server 8765 --directory ui &  puis  python3 tests/phase10/browser_smoke.py"""
 from playwright.sync_api import sync_playwright
 BASE = "http://localhost:8765/index.html"; ok = True
 with sync_playwright() as p:

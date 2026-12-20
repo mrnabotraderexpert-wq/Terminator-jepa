@@ -24,8 +24,15 @@ test('appel de fonction : jeton utilisateur envoyé, réponse renvoyée', async 
   assert.equal(d.reply, 'salut');
   assert.equal(calls.at(-1).opts.headers.Authorization, 'Bearer AT');
 });
-test('erreur serveur remontée telle quelle (rien d’inventé)', async () => {
-  await assert.rejects(() => api.callFunction('ko', {}), /Gemini a refusé — quota/);
+test('erreur serveur : message public neutre, aucun détail technique (jamais de faux succès)', async () => {
+  await assert.rejects(() => api.callFunction('ko', {}), (e) => e.message === 'Une erreur est survenue. Veuillez réessayer.' && !/gemini|quota|502/i.test(e.message));
+});
+test('429 : message de limite neutre ; erreur réseau (TypeError) conservée pour la file hors ligne', async () => {
+  const f = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (u.includes('/functions/v1/rate') ? new Response(JSON.stringify({ error: 'Quota quotidien atteint' }), { status: 429 }) : u.includes('/functions/v1/net') ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o));
+  await assert.rejects(() => api.callFunction('rate', {}), /Limite d’utilisation atteinte/);
+  await assert.rejects(() => api.callFunction('net', {}), TypeError);
+  globalThis.fetch = f;
 });
 test('déconnexion : plus de session, appel refusé', async () => {
   api.signOut();

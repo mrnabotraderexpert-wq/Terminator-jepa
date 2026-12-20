@@ -16,7 +16,7 @@ async function overQuota(admin: any, userId: string, provider: string) {
   const { count } = await admin.from("api_usage").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("provider", provider).gte("created_at", since);
   return (count ?? 0) >= Number(Deno.env.get("DAILY_LIMIT_PER_USER") ?? 100);
 }
-const DEFAULT_MODEL = "gemini-3.5-flash-lite"; // recommandé par Google (l'ancien gemini-2.5-flash est retiré) ; modifiable via le secret GEMINI_MODEL
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 async function gemini(system: string, contents: unknown[]) {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("GEMINI_API_KEY absente des secrets");

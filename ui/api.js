@@ -1,13 +1,13 @@
 import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from './config.js';
 import { trackBrain } from './viz/brain.js';
 
-const WORK = { 'gemini-chat': 'reflexion', 'agent-run': 'collaboration', 'hf-image': 'generation', marketing: 'planification' };
+const WORK = { 'gemini-chat': 'reflexion', 'agent-run': 'collaboration', 'hf-image': 'generation', marketing: 'planification', 'gen-paid': 'generation' };
 
 const KEY = 'terminator.session';
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
-  set(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* stockage indisponible */ } },
-  clear() { try { localStorage.removeItem(KEY); } catch { /* rien */ } },
+  set(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {  } },
+  clear() { try { localStorage.removeItem(KEY); } catch {  } },
 };
 
 async function authCall(path, body) {
@@ -41,15 +41,21 @@ async function accessToken() {
   return s.access_token;
 }
 
-/** Appelle une Edge Function. Les erreurs du serveur sont renvoyées telles quelles (aucune réponse inventée). */
-export const callFunction = (name, body) => trackBrain(WORK[name] || 'execution', () => route(name, body));
-// Image et voix : Worker Cloudflare (Workers AI, quota gratuit). Hugging Face n'offre plus de crédit gratuit : musique et vidéo
-// n'y sont donc plus envoyées (aucune dépense automatique). Les autres fonctions restent sur Supabase, inchangées.
+export const callFunction = (name, body) => trackBrain(WORK[name] || 'execution', () => masked(() => route(name, body)));
+
+const TECH = /gemini|google|hugging|cloudflare|workers?\b|supabase|postgres|deno|edge|flux|whisper|neuron|@cf|stack|token|jeton|jwt|http \d|provider|fournisseur|mod[eè]le|quota|api\b|relation|violates|secret|cl[ée]\b|endpoint|undefined|\[object/i;
+export const publicMessage = (e) => {
+  if (e instanceof TypeError) return e;
+  if (e && e.status === 429) return new Error('Limite d’utilisation atteinte. Veuillez réessayer plus tard.');
+  const m = String(e?.message ?? '');
+  return new Error(!m || TECH.test(m) ? 'Une erreur est survenue. Veuillez réessayer.' : m);
+};
+async function masked(fn) { try { return await fn(); } catch (e) { throw publicMessage(e); } }
 function route(name, body) {
   if (name === 'hf-image' && body && body.action !== 'health') {
     if (body.kind === 'image' || body.kind === undefined) return callWorker('image', { prompt: body.prompt });
     if (body.kind === 'tts') return callWorker('tts', { text: body.prompt });
-    return Promise.reject(new Error('Indisponible en mode gratuit : aucun moteur de ' + (body.kind === 'video' ? 'vidéo' : 'musique') + ' gratuit n’est connecté.'));
+    return Promise.reject(new Error('Cette fonctionnalité est momentanément indisponible.'));
   }
   return callFunctionRaw(name, body);
 }
@@ -57,7 +63,7 @@ async function callWorker(path, body) {
   const t = await accessToken();
   const r = await fetch(`${WORKER_URL}/api/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d.error || `HTTP ${r.status}`), { status: r.status });
   return d;
 }
 async function callFunctionRaw(name, body) {
@@ -66,13 +72,19 @@ async function callFunctionRaw(name, body) {
     method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error ? `${d.error}${d.detail ? ' — ' + d.detail : ''}` : `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d.error ? `${d.error}${d.detail ? ' — ' + d.detail : ''}` : `HTTP ${r.status}`), { status: r.status });
   return d;
 }
+export const worker = (path, body) => trackBrain(path === 'stt' ? 'ecoute' : 'reflexion', () => masked(() => callWorker(path, body)));
+export const adminStatus = () => masked(async () => {
+  const t = await accessToken();
+  const r = await fetch(`${WORKER_URL}/api/admin/status`, { headers: { Authorization: `Bearer ${t}` } });
+  if (!r.ok) throw Object.assign(new Error('Accès réservé'), { status: r.status });
+  return r.json();
+});
 export const isSupabaseUrl = (u) => typeof u === 'string' && u.startsWith(`${SUPABASE_URL}/`);
 
-/** Accès base de données via PostgREST : la sécurité est assurée par la RLS (l'utilisateur ne voit que ses lignes). */
-export const rest = (method, path, body) => trackBrain(method === 'GET' ? 'recherche' : 'execution', () => restRaw(method, path, body));
+export const rest = (method, path, body) => trackBrain(method === 'GET' ? 'recherche' : 'execution', () => masked(() => restRaw(method, path, body)));
 async function restRaw(method, path, body) {
   const t = await accessToken();
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -80,9 +92,23 @@ async function restRaw(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const d = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(d?.message || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d?.message || `HTTP ${r.status}`), { status: r.status });
   return d;
 }
+const RPC_MSG = {
+  daily_quota: 'Limite quotidienne atteinte pour ce type de création. Réessaie demain.',
+  too_many_active: 'Tu as déjà des demandes en cours. Attends qu’elles se terminent ou annule-en une.',
+  bad_prompt: 'La description doit contenir entre 3 et 1000 caractères.',
+  bad_params: 'Options de création invalides.',
+  bad_kind: 'Ce type de création n’est pas pris en charge.',
+  not_authenticated: 'Session expirée : reconnecte-toi.',
+};
+export function rpcError(e) {
+  if (e instanceof TypeError) return e;
+  const code = String(e?.message ?? '').trim();
+  return RPC_MSG[code] ? Object.assign(new Error(RPC_MSG[code]), { code }) : publicMessage(e);
+}
+export const rpc = (name, args = {}) => trackBrain('generation', async () => { try { return await restRaw('POST', `rpc/${name}`, args); } catch (e) { throw rpcError(e); } });
 export async function uploadFile(bucket, path, file) {
   const t = await accessToken();
   const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {

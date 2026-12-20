@@ -1,4 +1,3 @@
-// Utilitaires HTTP : réponses JSON, CORS restreint, lecture bornée du corps, erreurs sans fuite.
 
 export class HttpError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -35,7 +34,6 @@ export function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...SECURITY, ...extra } });
 }
 
-/** Lit un JSON en refusant tout corps plus grand que maxBytes (vérifié sur les octets réellement reçus). */
 export async function readJson(request, maxBytes) {
   const ct = request.headers.get('Content-Type') || '';
   if (!ct.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'unsupported_media_type', 'Content-Type application/json requis.');

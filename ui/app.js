@@ -4,29 +4,31 @@ import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
+import { enqueueGen, cancelGen, watchGen, tracked, queueInfo, describe as describeGen, availability } from './gen.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
-import { demoSource } from './data/source.js';
-import { LABELS } from './data/contract.js';
-import { drawJepa } from './viz/jepa.js';
+import { createRobot } from './viz/robot.js';
 import { drawAgents } from './viz/agents.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { session, signIn, signUp, signOut, callFunction, isSupabaseUrl, rest, uploadFile, removeFiles, signedUrl } from './api.js';
+import { startRecording, micSupported } from './voice.js';
+import { cleanTerm, convPath, msgSearchPath, isUuid, toChatLog } from './history.js';
+import { session, signIn, signUp, signOut, callFunction, adminStatus, worker, isSupabaseUrl, rest, uploadFile, removeFiles, signedUrl } from './api.js';
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') el.className = v;
-    else if (k === 'vars') for (const [n, val] of Object.entries(v)) el.style.setProperty(n, String(val)); // CSP : pas de style en ligne
+    else if (k === 'vars') for (const [n, val] of Object.entries(v)) el.style.setProperty(n, String(val));
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) el.setAttribute(k, v);
   }
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
+const APP_VERSION = '0.20.0';
+const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
 const motion = startMotion({ win: window });
 
-/* ---- Fond animé 2D : nombre de particules selon le profil, nourrit le gouverneur de fluidité ---- */
 const canvas = $('#fx'); const ctx = canvas.getContext('2d');
 let parts = []; let last = 0; let raf = 0;
 function sizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; }
@@ -52,59 +54,33 @@ function frame(t) {
 function syncFx() {
   cancelAnimationFrame(raf); last = 0; sizeCanvas(); seed();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (parts.length && !document.hidden) raf = requestAnimationFrame(frame); // 0 particule => aucune boucle d'animation
+  if (parts.length && !document.hidden) raf = requestAnimationFrame(frame);
 }
 addEventListener('resize', syncFx);
-document.addEventListener('visibilitychange', syncFx); // économie : pause en arrière-plan
+document.addEventListener('visibilitychange', syncFx);
 addEventListener('terminator:motion', () => { syncFx(); refreshChip(); });
 
-/* ---- Écrans ---- */
 function chip() { return h('span', { class: 'chip', id: 'chip' }, `Animations : ${motion.profile}`); }
 function refreshChip() { const c = $('#chip'); if (c) c.textContent = `Animations : ${motion.profile}`; }
 function card(s, i) {
-  return h('a', { class: `card m-enter m-press m-glow ${s.etat}`, href: `#/${s.id}`, vars: { '--i': i } },
-    h('span', { class: 'ico' }, s.icone), h('b', {}, s.titre),
-    h('small', {}, { actif: 'Disponible', test: 'À tester', demo: 'Démo', 'a-brancher': 'À brancher' }[s.etat]));
+  return h('a', { class: 'card m-enter m-press m-glow', href: `#/${s.id}`, vars: { '--i': i } },
+    h('span', { class: 'ico' }, s.icone), h('b', {}, s.titre));
 }
 
-/* ---- Visualisations JEPA et agents (données de démonstration, étiquetées) ---- */
 let cleanups = [];
 const later = (fn) => cleanups.push(fn);
-function vizView(kind) {
-  const isJepa = kind === 'jepa'; const src = demoSource(0);
-  const canvas = h('canvas', { class: 'viz', role: 'img', 'aria-label': 'Visualisation (démonstration)' });
-  const info = h('p', { class: 'note' }); const list = h('div', { class: 'list' }); const g = canvas.getContext('2d');
-  const decisions = new Map(); let state = src.current(); let paused = false; let timer = 0;
-  const pauseBtn = h('button', { type: 'button', onclick: () => { paused = !paused; pauseBtn.textContent = paused ? 'Reprendre' : 'Pause'; schedule(); } }, 'Pause');
-  const stepBtn = h('button', { type: 'button', onclick: () => step() }, 'Étape suivante');
-  function renderList() {
-    if (isJepa) { list.replaceChildren(...[['cyan', 'Points pleins : représentations prédites'], ['magenta', 'Cercles : représentations cibles'], ['ambre', 'Traits : erreur de prédiction']].map(([c, t]) => h('div', { class: 'row' }, `${t} (${c})`))); return; }
-    const rows = state.agents.agents.map((a) => h('div', { class: 'row' }, h('span', { class: `dot st-${a.status}` }), `${a.name} — ${LABELS[a.status]}`));
-    const vals = state.agents.validations.map((v) => h('div', { class: 'panel' }, h('b', {}, `Niveau ${v.risk} — ${v.text}`),
-      decisions.has(v.id) ? h('p', { class: 'note' }, `Décision : ${decisions.get(v.id)} (démo, aucune action réelle)`)
-        : h('div', { class: 'btnrow' }, ...['approuvé', 'refusé'].map((d) => h('button', { type: 'button', onclick: () => { decisions.set(v.id, d); renderList(); } }, d === 'approuvé' ? 'Approuver' : 'Refuser')))));
-    list.replaceChildren(...vals, ...rows);
-  }
-  function draw() {
-    const dpr = motion.profile === 'rich' ? Math.min(devicePixelRatio || 1, 2) : 1; const w = canvas.clientWidth || 320; const hh = 260;
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(hh * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    let txt;
-    if (isJepa) { const f = state.jepa; drawJepa(g, f, w, hh, { detail: motion.profile === 'lite' ? 'low' : 'high' }); txt = `Étape ${f.step} (démo) — perte ${f.loss.toFixed(4)} — EMA τ=${f.emaTau}`; }
-    else { drawAgents(g, state.agents, w, hh); txt = `${state.agents.agents.filter((a) => a.status === 'cours').length} agents en cours, ${state.agents.validations.length} demande(s) de validation (démo)`; }
-    info.textContent = txt + (motion.profile === 'off' ? ' — animations réduites : utilise « Étape suivante ».' : '');
-    canvas.setAttribute('aria-label', `${isJepa ? 'Espace latent JEPA' : 'Agents'} — ${txt}`);
-  }
-  function step() { state = src.next(); draw(); renderList(); }
-  function schedule() { clearInterval(timer); const ms = { off: 0, lite: 1600 }[motion.profile] ?? 700; if (!paused && ms && !document.hidden) timer = setInterval(step, ms); }
-  const onChange = () => { draw(); schedule(); };
-  addEventListener('terminator:motion', onChange); addEventListener('resize', draw); document.addEventListener('visibilitychange', onChange);
-  later(() => { clearInterval(timer); removeEventListener('terminator:motion', onChange); removeEventListener('resize', draw); document.removeEventListener('visibilitychange', onChange); });
-  requestAnimationFrame(() => { draw(); renderList(); schedule(); });
-  return [h('p', { class: 'demo-badge', role: 'status' }, 'DONNÉES DE DÉMONSTRATION — aucun moteur ' + (isJepa ? 'JEPA' : 'd’agents') + ' n’est relié.'), canvas, info, h('div', { class: 'btnrow' }, pauseBtn, stepBtn), list];
-}
-
-/* ---- Connexion + Chat Gemini + Image Hugging Face (réels : appellent les Edge Functions Supabase) ---- */
 let convId = null; let chatLog = [];
+const fileToB64 = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Lecture du fichier impossible.')); r.readAsDataURL(f); });
+async function shrinkImage(f) {
+  const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Lecture du fichier impossible.')); r.readAsDataURL(f); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image illisible.')); i.src = url; });
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const out = c.toDataURL('image/jpeg', 0.85);
+  return { data: out.split(',')[1], mime: 'image/jpeg' };
+}
+const TR_LANGS = [['en', 'Anglais'], ['fr', 'Français'], ['ar', 'Arabe'], ['es', 'Espagnol'], ['pt', 'Portugais'], ['de', 'Allemand'], ['it', 'Italien'], ['ru', 'Russe'], ['zh', 'Chinois'], ['ja', 'Japonais'], ['sw', 'Swahili'], ['ha', 'Haoussa'], ['wo', 'Wolof'], ['ff', 'Peul']];
 function loginPanel() {
   const email = h('input', { type: 'email', placeholder: 'E-mail', autocomplete: 'email', 'aria-label': 'E-mail' });
   const pass = h('input', { type: 'password', placeholder: 'Mot de passe (8 caractères min.)', autocomplete: 'current-password', 'aria-label': 'Mot de passe' });
@@ -114,33 +90,97 @@ function loginPanel() {
     h('p', { class: 'note' }, 'Compte Supabase du projet. Rien n’est envoyé à l’IA sans connexion.'), email, pass, err,
     h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: go(signIn) }, 'Se connecter'), h('button', { type: 'button', onclick: go(signUp) }, 'Créer un compte')));
 }
-const userBar = () => ''; // la connexion/déconnexion vit uniquement dans Paramètres > Compte
+const userBar = () => '';
 const doSignOut = () => { signOut(); convId = null; chatLog = []; render(); };
 function chatView() {
   if (!session()) return [loginPanel()];
   const box = h('div', { class: 'chat', role: 'log', 'aria-live': 'polite' });
   const err = h('p', { class: 'err', role: 'alert' });
-  const input = h('textarea', { rows: 2, maxlength: 8000, placeholder: 'Écris ton message…', 'aria-label': 'Message' });
-  const paint = () => box.replaceChildren(...chatLog.map((m) => h('div', { class: `msg ${m.role}` }, m.text, m.media ? mediaEl(m.media.kind, m.media.url, m.text) : '', m.media ? mediaActions(m.media.url, 'terminator-chat') : '')));
-  const send = h('button', { type: 'button' }, 'Envoyer');
+  const input = h('textarea', { rows: 1, maxlength: 8000, placeholder: 'Écrire un message…', 'aria-label': 'Message' });
+  const toEnd = () => requestAnimationFrame(() => { const m = document.querySelector('#main'); m?.scrollTo?.(0, m.scrollHeight); });
+  const paint = () => { box.replaceChildren(...chatLog.map((m) => h('div', { class: `msg ${m.role}${m.media ? ' has-media' : ''}` }, m.text, m.media ? mediaEl(m.media.kind, m.media.url, m.text) : '', m.media ? mediaActions(m.media.url, 'terminator-chat') : '', m.role === 'ai' && !m.media ? msgTools(m) : (m.role === 'user' && !m.text.startsWith('📎') && !m.text.startsWith('Image :') ? h('div', { class: 'acts' }, remember(m)) : '')))); box.querySelectorAll('img.gen').forEach((i) => i.addEventListener('load', toEnd, { once: true })); };
+  const remember = (m) => {
+    const b = h('button', { type: 'button', class: 'abtn', 'aria-label': 'Retenir ce message dans la mémoire' }, 'Retenir');
+    b.onclick = async () => {
+      err.textContent = ''; b.disabled = true;
+      try { await rest('POST', 'memories', { user_id: session().uid, content: m.text.slice(0, 500) }); b.textContent = 'Retenu ✓'; } catch (e) { err.textContent = e.message; b.disabled = false; }
+    };
+    return b;
+  };
+  const msgTools = (m) => {
+    const listen = h('button', { type: 'button', class: 'abtn', 'aria-label': 'Écouter la réponse' }, 'Écouter');
+    listen.onclick = async () => {
+      err.textContent = ''; listen.disabled = true; listen.textContent = 'Lecture…';
+      try {
+        if (!m.audio) { const d = await worker('tts', { text: m.text.slice(0, 480), lang: 'fr' }); if (!isSupabaseUrl(d.url)) throw new Error('Réponse sans fichier valide.'); m.audio = d.url; }
+        const a = new Audio(m.audio); a.onended = () => { listen.textContent = 'Écouter'; }; await a.play();
+      } catch (e) { err.textContent = e.message; listen.textContent = 'Écouter'; }
+      listen.disabled = false;
+    };
+    const tr = h('select', { class: 'abtn', 'aria-label': 'Traduire la réponse' }, h('option', { value: '' }, 'Traduire…'),
+      ...TR_LANGS.map(([c, n]) => h('option', { value: c }, n)));
+    tr.onchange = async () => {
+      const target = tr.value; if (!target) return; tr.disabled = true; err.textContent = '';
+      try { const d = await worker('translate', { text: m.text.slice(0, 1900), source: target === 'fr' ? 'en' : 'fr', target }); chatLog.push({ role: 'ai', text: d.translation }); }
+      catch (e) { err.textContent = e.message; }
+      tr.disabled = false; tr.value = ''; paint(); toEnd();
+    };
+    return h('div', { class: 'acts' }, listen, tr, remember(m));
+  };
+  input.addEventListener('focus', () => setTimeout(toEnd, 300));
+  const send = h('button', { type: 'button', class: 'sendbtn', 'aria-label': 'Envoyer' }, '➤');
   send.onclick = async () => {
     const text = input.value.trim(); if (!text) return;
     err.textContent = ''; send.disabled = true; chatLog.push({ role: 'user', text }); input.value = ''; paint();
     try { const d = await callFunction('gemini-chat', { message: text, conversation_id: convId || undefined }); convId = d.conversation_id; chatLog.push({ role: 'ai', text: d.reply }); }
     catch (e) { err.textContent = e.message; }
-    send.disabled = false; paint(); box.scrollTo?.(0, box.scrollHeight);
+    send.disabled = false; paint(); toEnd();
   };
-  const img = h('button', { type: 'button' }, 'Créer une image');
+  const img = h('button', { type: 'button', 'aria-label': 'Créer une image' }, 'Image');
   img.onclick = async () => {
     const text = input.value.trim(); if (!text) return;
     err.textContent = ''; img.disabled = true; chatLog.push({ role: 'user', text: `Image : ${text}` }); input.value = ''; paint();
     try { const d = await callFunction('hf-image', { kind: 'image', prompt: text }); if (!isSupabaseUrl(d.url)) throw new Error('Réponse sans fichier valide.'); chatLog.push({ role: 'ai', text, media: { kind: 'image', url: d.url } }); }
     catch (e) { err.textContent = e.message; }
-    img.disabled = false; paint(); box.scrollTo?.(0, box.scrollHeight);
+    img.disabled = false; paint(); toEnd();
   };
-  paint();
+  paint(); toEnd();
+  const mic = h('button', { type: 'button', class: 'mic', 'aria-label': 'Dicter un message', 'aria-pressed': 'false' }, ico('voix', 'mic-ico'));
+  let rec = null;
+  mic.onclick = async () => {
+    err.textContent = '';
+    if (rec) {
+      const r = rec; rec = null; mic.classList.remove('on'); mic.closest('.composer')?.classList.remove('rec'); mic.setAttribute('aria-pressed', 'false'); mic.disabled = true; input.placeholder = 'Transcription…';
+      try { const url = await r.stop(); const d = await worker('stt', { audio: url }); input.value = (input.value ? input.value + ' ' : '') + d.text; input.focus(); }
+      catch (e) { err.textContent = e.message; }
+      input.placeholder = 'Écrire un message…'; mic.disabled = false; return;
+    }
+    try { rec = await startRecording(); mic.classList.add('on'); mic.closest('.composer')?.classList.add('rec'); mic.setAttribute('aria-pressed', 'true'); input.placeholder = 'J’écoute… touche le micro pour terminer'; }
+    catch (e) { err.textContent = e.message; }
+  };
+  if (!micSupported()) mic.hidden = true;
+  addEventListener('hashchange', () => rec?.cancel(), { once: true });
+  const pick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,application/pdf', hidden: '', 'aria-hidden': 'true' });
+  const attach = h('button', { type: 'button', 'aria-label': 'Joindre une image ou un PDF' }, ico('files', 'att-ico'));
+  attach.onclick = () => { err.textContent = ''; pick.value = ''; pick.click(); };
+  pick.onchange = async () => {
+    const f = pick.files?.[0]; if (!f) return; err.textContent = '';
+    const isPdf = f.type === 'application/pdf';
+    if (!isPdf && !/^image\/(png|jpeg|webp)$/.test(f.type)) { err.textContent = 'Format non pris en charge (image PNG, JPEG, WebP ou PDF).'; return; }
+    if (isPdf && f.size > 5_000_000) { err.textContent = 'PDF trop volumineux (5 Mo maximum).'; return; }
+    if (isPdf && !confirm('Ce document sera envoyé à un service d’IA gratuit, où il peut être utilisé pour améliorer les produits du fournisseur. N’envoyez pas de document confidentiel. Continuer ?')) return;
+    const question = input.value.trim() || undefined; input.value = '';
+    attach.disabled = true; chatLog.push({ role: 'user', text: `📎 ${f.name}${question ? ' — ' + question : ''}` }); paint(); toEnd();
+    try {
+      const { data, mime } = isPdf ? { data: await fileToB64(f), mime: f.type } : await shrinkImage(f);
+      const d = await worker('ask', { task: isPdf ? 'pdf' : 'image', mime, data, ...(question ? { question } : {}), ...(convId ? { conversation_id: convId } : {}) });
+      if (d.conversation_id) convId = d.conversation_id;
+      chatLog.push({ role: 'ai', text: d.reply });
+    } catch (e) { err.textContent = e.message; }
+    attach.disabled = false; paint(); toEnd();
+  };
   const fresh = h('button', { type: 'button', class: 'ghost', onclick: () => { convId = null; chatLog = []; paint(); } }, 'Nouveau');
-  return [box, err, h('div', { class: 'composer' }, input, h('div', { class: 'btnrow' }, send, img, fresh))];
+  return [box, err, h('div', { class: 'composer' }, h('div', { class: 'wave', 'aria-hidden': 'true' }, ...Array.from({ length: 28 }, (_, k) => h('i', { vars: { '--k': k } }))), mic, h('div', { class: 'inrow' }, attach, input, send), h('div', { class: 'btnrow tools' }, img, fresh), pick)];
 }
 
 const mediaEl = (kind, url, alt) => kind === 'image' || kind === 'img' ? h('img', { src: url, alt, class: 'gen' })
@@ -150,12 +190,19 @@ const asyncBox = (load, paintRows, empty) => {
   load().then((rows) => box.replaceChildren(...(rows.length ? paintRows(rows, refresh) : [h('p', { class: 'note' }, empty)])))
     .catch((e) => box.replaceChildren(h('p', { class: 'err' }, e.message)));
   function refresh() { box.replaceChildren(h('p', { class: 'note' }, 'Chargement…')); asyncBox._r(box, load, paintRows, empty); }
-  box.refresh = refresh; // utilisé par les écrans (ex. liste des exécutions après un lancement)
+  box.refresh = refresh;
   return box;
 };
 asyncBox._r = (box, load, paintRows, empty) => load().then((rows) => box.replaceChildren(...(rows.length ? paintRows(rows, () => asyncBox._r(box, load, paintRows, empty)) : [h('p', { class: 'note' }, empty)])))
   .catch((e) => box.replaceChildren(h('p', { class: 'err' }, e.message)));
 
+const recentThumbs = (onPick) => {
+  const row = h('div', { class: 'thumbs' });
+  rest('GET', 'generations?select=id,prompt,storage_path&kind=eq.image&storage_path=not.is.null&order=created_at.desc&limit=4')
+    .then((rows) => Promise.all(rows.map(async (g) => { const u = await signedUrl('creations', g.storage_path); return h('button', { type: 'button', class: 'thumb', 'aria-label': (g.prompt || 'image').slice(0, 60), onclick: () => onPick(u, g.prompt || '') }, h('img', { src: u, alt: '' })); })))
+    .then((els) => row.replaceChildren(...els)).catch(() => {});
+  return row;
+};
 function mediaView(kind) {
   if (!session()) return [loginPanel()];
   const cfg = { image: ['Décris l’image…', 'Générer l’image', 'HF_IMAGE_MODEL'], tts: ['Texte à dire à voix haute…', 'Générer la voix', 'HF_TTS_MODEL'],
@@ -164,7 +211,7 @@ function mediaView(kind) {
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
   const STYLES = [['', 'Style libre'], ['photo réaliste, haute qualité, ', 'Photo réaliste'], ['illustration numérique colorée, ', 'Illustration'], ['affiche publicitaire, typographie nette, ', 'Affiche'], ['logo vectoriel minimaliste, fond uni, ', 'Logo']];
   const style = kind === 'image' ? h('select', { 'aria-label': 'Style' }, STYLES.map(([v, l]) => h('option', { value: v }, l))) : '';
-  const go = h('button', { type: 'button' }, cfg[1]);
+  const go = h('button', { type: 'button', class: 'go' }, cfg[1]);
   go.onclick = async () => {
     const raw = prompt.value.trim(); if (!raw) return; const p = ((style && style.value) || '') + raw;
     err.textContent = '';
@@ -177,7 +224,46 @@ function mediaView(kind) {
     } catch (e) { out.replaceChildren(); if (e instanceof TypeError) { try { enqueue({ kind, prompt: p }); err.textContent = 'Connexion perdue : demande gardée, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } } else err.textContent = e.message; }
     go.disabled = false;
   };
-  return [h('div', { class: 'panel' }, prompt, style, h('div', { class: 'btnrow' }, go), err), out, h('p', { class: 'note' }, `Modèle : secret serveur ${cfg[2]} (à définir ; aucun modèle n’est supposé fonctionner sans test).`)];
+  const thumbs = kind === 'image' ? recentThumbs((u, t) => out.replaceChildren(mediaEl('image', u, t), mediaActions(u, 'terminator-image'))) : '';
+  return [h('div', { class: 'panel promptbox' }, prompt, style, err), out, thumbs, h('div', { class: 'btnrow gorow' }, go)];
+}
+
+function genView(kind) {
+  if (!session()) return [loginPanel()];
+  const T = kind === 'video'
+    ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', opts: null, note: 'Vidéo d’environ 6 secondes. Sur un GPU gratuit, compte 20 à 40 minutes par vidéo, parfois plus.' }
+    : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', opts: [[10, '10 secondes'], [20, '20 secondes'], [30, '30 secondes']], note: 'Sur un GPU gratuit, compte quelques minutes par morceau.' };
+  const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
+  const secs = T.opts ? h('select', { 'aria-label': 'Durée' }, T.opts.map(([v, l]) => h('option', { value: v }, l))) : '';
+  const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
+  const avail = h('p', { class: 'note' }, 'Vérification des GPU gratuits…');
+  const go = h('button', { type: 'button' }, T.go);
+  const ac = new AbortController(); later(() => ac.abort());
+  queueInfo().then((i) => { avail.textContent = availability(i, kind); }).catch(() => { avail.textContent = 'Disponibilité des GPU inconnue.'; });
+  const watch = (job) => {
+    const msg = h('p', { class: 'note' }, 'En file d’attente…'); const bar = h('progress', { max: 100, value: 0 }); const holder = h('div', { class: 'gencard' });
+    const stop = h('button', { type: 'button', class: 'ghost' }, 'Annuler');
+    holder.append(h('p', { class: 'genp' }, `« ${(job.prompt || '').slice(0, 80)} »`), msg, bar, stop); out.prepend(holder);
+    stop.onclick = async () => { stop.disabled = true; try { await cancelGen(job.id); } catch (e) { err.textContent = e.message; stop.disabled = false; } };
+    watchGen(job.id, { signal: ac.signal, onUpdate: (j) => {
+      const d = describeGen(j); msg.textContent = d.text; if (d.pct == null) bar.removeAttribute('value'); else bar.value = d.pct;
+      if (d.final) stop.remove();
+      if (j.url) { bar.remove(); holder.append(mediaEl(kind === 'video' ? 'video' : 'audio', j.url, job.prompt || ''), mediaActions(j.url, `terminator-${kind}`)); }
+      else if (j.resultUnreachable) { bar.remove(); msg.textContent = 'Terminée. Le lien n’a pas pu être chargé : ouvre Fichiers.'; }
+      else if (d.final) bar.remove();
+    } }).catch((e) => { msg.textContent = ''; bar.remove(); stop.remove(); err.textContent = e.message; });
+  };
+  tracked(kind).forEach(watch);
+  go.onclick = async () => {
+    const raw = prompt.value.trim(); if (!raw) return; err.textContent = ''; go.disabled = true;
+    try { const params = secs ? { seconds: Number(secs.value) } : {}; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; }
+    catch (e) {
+      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: secs ? { seconds: Number(secs.value) } : {} }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
+      else err.textContent = e.message;
+    }
+    go.disabled = false;
+  };
+  return [h('div', { class: 'panel' }, prompt, secs, h('div', { class: 'btnrow' }, go), err, avail, h('p', { class: 'note' }, T.note)), out];
 }
 
 const CONSENT = 'Je confirme que cette voix est la mienne, ou que j’ai l’autorisation explicite de son titulaire. Je n’utiliserai jamais une voix pour tromper, usurper une identité ou frauder.';
@@ -218,7 +304,7 @@ function voiceView() {
     create.disabled = false;
   };
   return [h('h2', {}, 'Voix de synthèse'), ...mediaView('tts'), h('h2', {}, 'Mes profils vocaux'),
-    h('p', { class: 'note' }, 'Le profil, ton consentement et l’échantillon sont enregistrés de façon privée. La synthèse avec une voix clonée n’est PAS encore disponible : aucun modèle gratuit de clonage n’a été testé.'),
+    h('p', { class: 'note' }, 'Le profil, ton consentement et l’échantillon sont enregistrés de façon privée. La synthèse avec une voix clonée n’est pas disponible.'),
     list, h('div', { class: 'panel' }, h('b', {}, 'Nouveau profil'), name,
       h('label', { class: 'opt' }, own, 'C’est ma propre voix'), note,
       h('label', { class: 'opt' }, consent, CONSENT), file, err, h('div', { class: 'btnrow' }, create))];
@@ -233,7 +319,7 @@ function memoryView() {
       h('button', { type: 'button', class: 'link', onclick: async () => { try { await rest('DELETE', `memories?id=eq.${m.id}`); again(); } catch (e) { err.textContent = e.message; } } }, 'Supprimer'))), 'Mémoire vide.');
   const add = h('button', { type: 'button' }, 'Enregistrer');
   add.onclick = async () => { const t = input.value.trim(); if (!t) return; try { await rest('POST', 'memories', { user_id: session().uid, content: t }); render(); } catch (e) { err.textContent = e.message; } };
-  return [userBar(), h('p', { class: 'note' }, 'Ces informations sont ajoutées au contexte du Chat et des agents. Tu peux les supprimer à tout moment.'), input, h('div', { class: 'btnrow' }, add), err, list];
+  return [userBar(), h('p', { class: 'note' }, 'Les 15 plus récentes sont ajoutées au contexte du Chat. Tu peux en ajouter depuis une conversation (bouton « Retenir ») et les supprimer à tout moment.'), input, h('div', { class: 'btnrow' }, add), err, list];
 }
 
 function commandsView() {
@@ -255,26 +341,46 @@ function commandsView() {
 function historyView() {
   if (!session()) return [loginPanel()];
   const show = h('div', { class: 'out' }); const err = h('p', { class: 'err', role: 'alert' });
-  const list = asyncBox(() => rest('GET', 'generations?select=id,kind,prompt,status,error,storage_path,created_at&order=created_at.desc&limit=30'),
-    (rows) => rows.map((g) => h('div', { class: 'panel' }, h('b', {}, `${g.kind} — ${g.status}`), h('p', { class: 'note' }, (g.prompt || '').slice(0, 120)), g.error ? h('p', { class: 'err' }, g.error) : '',
-      g.storage_path ? h('button', { type: 'button', class: 'link', onclick: async () => { try { err.textContent = ''; show.replaceChildren(mediaEl({ image: 'image', video: 'video' }[g.kind] || 'audio', await signedUrl('creations', g.storage_path), g.prompt || '')); } catch (e) { err.textContent = e.message; } } }, 'Ouvrir') : '')), 'Aucune création enregistrée.');
-  return [userBar(), err, show, list];
+  const q = h('input', { type: 'search', maxlength: 60, placeholder: 'Rechercher dans mes conversations…', 'aria-label': 'Recherche' });
+  const convs = h('div', { class: 'list' });
+  const loadConvs = async () => {
+    err.textContent = '';
+    try {
+      const term = cleanTerm(q.value);
+      const ids = term ? (await rest('GET', msgSearchPath(term))).map((x) => x.conversation_id) : [];
+      const rows = await rest('GET', convPath(term, ids));
+      convs.replaceChildren(...(rows.length ? rows.map((c) => h('div', { class: 'panel' }, h('b', {}, c.title || 'Conversation'), h('p', { class: 'note' }, ago(c.updated_at)),
+        h('div', { class: 'acts' },
+          h('button', { type: 'button', class: 'abtn', onclick: async () => {
+            try { err.textContent = ''; const m = await rest('GET', `messages?select=role,content&conversation_id=eq.${c.id}&order=created_at.asc&limit=200`); chatLog = toChatLog(m); convId = c.id; location.hash = '#/chat'; } catch (e) { err.textContent = e.message; }
+          } }, 'Reprendre'),
+          h('button', { type: 'button', class: 'abtn', onclick: async () => {
+            if (!isUuid(c.id) || !confirm('Supprimer cette conversation ?')) return;
+            try { await rest('DELETE', `messages?conversation_id=eq.${c.id}`); await rest('DELETE', `conversations?id=eq.${c.id}`); if (convId === c.id) { convId = null; chatLog = []; } loadConvs(); } catch (e) { err.textContent = e.message; }
+          } }, 'Supprimer')))) : [h('p', { class: 'note' }, term ? 'Aucune conversation trouvée.' : 'Aucune conversation pour l’instant.')]));
+    } catch (e) { err.textContent = e.message; }
+  };
+  let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadConvs, 400); });
+  loadConvs();
+  const list = asyncBox(() => rest('GET', 'generations?select=id,kind,prompt,status,storage_path,created_at&order=created_at.desc&limit=30'),
+    (rows) => rows.map((g) => h('div', { class: 'panel' }, h('b', {}, `${KIND[g.kind] || 'Création'}${g.status === 'failed' ? ' — non aboutie' : ''}`), h('p', { class: 'note' }, (g.prompt || '').slice(0, 120)),
+      g.storage_path ? h('button', { type: 'button', class: 'link', onclick: async () => { try { err.textContent = ''; show.replaceChildren(mediaEl({ image: 'image', video: 'video' }[g.kind] || 'audio', await signedUrl('creations', g.storage_path), g.prompt || '')); } catch (e) { err.textContent = e.message; } } }, 'Ouvrir') : '')), 'Aucune création pour l’instant.');
+  return [userBar(), err, h('h2', {}, 'Conversations'), q, convs, h('h2', {}, 'Créations'), show, list];
 }
 
 function modelsView() {
   if (!session()) return [loginPanel()];
-  const out = h('pre', { class: 'note' }); const err = h('p', { class: 'err', role: 'alert' });
-  const check = h('button', { type: 'button' }, 'Vérifier la configuration serveur');
+  const out = h('div', { class: 'note' }); const err = h('p', { class: 'err', role: 'alert' });
+  const check = h('button', { type: 'button' }, 'Actualiser l’état des services');
   check.onclick = async () => {
-    err.textContent = ''; out.textContent = 'Vérification…';
+    err.textContent = ''; out.textContent = 'Traitement en cours…';
     try {
-      const [g, hf] = await Promise.all([callFunction('gemini-chat', { action: 'health' }), callFunction('hf-image', { action: 'health' })]);
-      out.textContent = `Gemini : clé ${g.GEMINI_API_KEY ? 'présente' : 'ABSENTE'} — modèle ${g.model}\nHugging Face : jeton ${hf.hf_token_present ? 'présent' : 'ABSENT'}\nModèles HF configurés : ${Object.entries(hf.models_configured).map(([k, v]) => `${k} ${v ? 'oui' : 'non'}`).join(', ')}\nAccès serveur sécurisé : ${hf.service_role && g.SERVICE_ROLE ? 'oui' : 'NON'}\n(Seule la présence est testée, pas le bon fonctionnement : utilise les écrans Chat/Image.)`;
-    } catch (e) { out.textContent = ''; err.textContent = e.message; }
+      const d = await adminStatus();
+      out.replaceChildren(...d.services.map((x) => h('div', { class: 'row' }, `${x.label} — ${x.available ? 'disponible' : 'indisponible'} (${x.cost === 'free' ? 'gratuit' : x.cost === 'paid' ? 'payant, bloqué' : 'gratuité à confirmer'})`)),
+        h('p', { class: 'note' }, `Mode strictement gratuit : ${d.strict_free ? 'actif' : 'INACTIF'} — secrets : seule la présence est indiquée, jamais la valeur.`));
+    } catch { out.textContent = ''; err.textContent = 'Cette fonctionnalité est momentanément indisponible.'; }
   };
-  const list = asyncBox(() => rest('GET', 'model_registry?select=model_id,provider,task,tested,license&order=model_id'),
-    (rows) => rows.map((m) => h('div', { class: 'row' }, `${m.model_id} (${m.provider}, ${m.task}) — ${m.tested ? 'testé' : 'non testé'}`)), 'Registre vide : aucun modèle n’est déclaré « testé » tant qu’un test réel n’a pas réussi.');
-  return [userBar(), h('div', { class: 'btnrow' }, check), err, out, h('h2', {}, 'Registre des modèles'), list];
+  return [userBar(), h('div', { class: 'btnrow' }, check), err, out];
 }
 
 function marketingView() {
@@ -300,15 +406,14 @@ function marketingView() {
 const VIEWS = {
   chat: chatView,
   image: () => mediaView('image'),
-  musique: () => mediaView('music'),
-  video: () => mediaView('video'),
+  musique: () => genView('music'),
+  video: () => genView('video'),
   voix: voiceView,
   memoire: memoryView,
   commandes: commandsView,
   historique: historyView,
   modeles: modelsView,
   marketing: marketingView,
-  jepa: () => vizView('jepa'),
   agents: agentsView, montage: montageView,
   accueil: homeView, plus: plusView, studio: studioView, tableau: tableauView, fichiers: filesView,
   securite: () => [h('p', { class: 'lead' }, 'Autonomie supervisée : l’humain décide pour toute action sensible.'),
@@ -316,25 +421,22 @@ const VIEWS = {
         ['Niveau 2 — moyen', 'Modification de fichiers, publication. Confirmation humaine obligatoire.'],
         ['Niveau 3 — élevé', 'Suppression irréversible, transactions, permissions. Autorisation explicite obligatoire.']]
       .map(([t, d], i) => h('div', { class: 'panel m-enter', vars: { '--i': i } }, h('b', {}, t), h('p', {}, d))),
-    h('p', { class: 'note' }, 'Cet écran décrit la politique. Le superviseur qui l’applique sera branché en phase 15.')],
+    h('p', { class: 'note' }, 'Toute action sensible demande ta validation avant d’être exécutée.')],
   reglages: () => {
     const cur = motion.settings.motion || 'auto';
     const opts = [['auto', 'Automatique (recommandé)'], ['off', 'Réduire les animations (aucune)'], ['lite', 'Légères'], ['standard', 'Standard'], ['rich', 'Riches (3D si possible)']];
     const acct = session() ? h('div', { class: 'panel m-enter' }, h('h2', {}, 'Compte'), h('p', {}, session().email || 'utilisateur'), h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'danger', onclick: doSignOut }, 'Se déconnecter'))) : loginPanel();
-    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['securite', 'Centre de sécurité'], ['modeles', 'Gestion des modèles'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
+    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['securite', 'Centre de sécurité'], ['modeles', 'Administration'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
     return [acct, h('div', { class: 'panel m-enter' }, h('h2', {}, 'Animations'), chip(),
       ...opts.map(([v, l]) => h('label', { class: 'opt' },
         h('input', { type: 'radio', name: 'mo', value: v, checked: v === cur ? '' : false, onchange: () => motion.setPreference(v) }), l)),
       h('p', { class: 'note' }, 'Le réglage « réduire les animations » d’Android est toujours respecté.')), more];
   },
   apropos: () => [h('div', { class: 'panel m-enter' }, h('b', {}, 'TERMINATOR JEPA — projet expérimental'),
-    h('p', {}, 'Ce n’est pas une AGI. Les écrans « À brancher » sont des emplacements : aucun moteur n’y est relié pour l’instant.'),
-    h('p', {}, 'Budget : 0 FCFA, aucune API payante. Aucun déploiement sans ton autorisation.'))],
+    h('p', {}, 'TERMINATOR JEPA est un laboratoire d’IA modulaire : réfléchir, créer et automatiser, sous ta supervision.'),
+    h('p', {}, `Version ${APP_VERSION}.`))],
 };
-const placeholder = (s) => () => [h('div', { class: 'panel m-enter' }, h('b', {}, 'Non branché'),
-  h('p', {}, `Cet écran attend : ${s.depend}.`), h('p', { class: 'note' }, 'Aucune fonction n’est simulée ici.'))];
 
-/* ---- Centre des agents : état RÉEL lu dans agent_runs (RLS : uniquement tes exécutions) ---- */
 function agentsView() {
   if (!session()) return [loginPanel()];
   const canvas = h('canvas', { class: 'viz', role: 'img', 'aria-label': 'Agents' }); const g = canvas.getContext('2d');
@@ -367,14 +469,13 @@ function agentsView() {
   return [userBar(), canvas, strip, info, err, h('div', { class: 'btnrow' }, refreshBtn), list];
 }
 
-/* ---- Réseau : état RÉEL du serveur (ping Supabase), jamais un « 100 % » inventé ---- */
 const net = { ok: null };
 async function pingServer() {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
   try { const r = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY }, signal: c.signal }); net.ok = r.ok; } catch { net.ok = false; }
   clearTimeout(t); dispatchEvent(new CustomEvent('terminator:net')); return net.ok;
 }
-const runJob = (j) => callFunction('hf-image', { kind: j.kind, prompt: j.prompt });
+const runJob = (j) => (j.kind === 'video' || j.kind === 'music' ? enqueueGen(j.kind, j.prompt, j.params || {}) : callFunction('hf-image', { kind: j.kind, prompt: j.prompt }));
 const syncQueue = async () => { if (!session() || !pending()) return; await flush(runJob); };
 addEventListener('online', () => pingServer().then(syncQueue));
 addEventListener('offline', () => { net.ok = false; dispatchEvent(new CustomEvent('terminator:net')); });
@@ -393,26 +494,44 @@ function mediaActions(url, name) {
 
 const TILES = [['chat', 'Chat IA', 'chat'], ['image', 'Studio Image', 'image'], ['video', 'Studio Vidéo', 'video'], ['voix', 'Studio Voix', 'voix'], ['musique', 'Studio Musique', 'musique'],
   ['montage', 'Montage', 'montage'], ['agents', 'Agents', 'agents'], ['commandes?agent=chercheur', 'Recherche', 'recherche'], ['plus', 'Plus', 'plus']];
+const robotView = (view, cls) => {
+  const cv = h('canvas', { class: `robot-cv ${cls}`, role: 'img', 'aria-label': 'Robot assistant TERMINATOR en 3D' });
+  const stage = h('div', { class: `robot-stage ${cls}` }, cv);
+  let bot = null;
+  const apply = () => {
+    if (!bot) return;
+    if (motion.profile === 'off' || document.hidden) bot.still(); else bot.start();
+  };
+  requestAnimationFrame(() => {
+    if (!cv.isConnected) return;
+    const lite = motion.profile === 'lite';
+    bot = createRobot(cv, { view, fps: lite ? 30 : 60, maxDpr: motion.profile === 'rich' ? 2 : 1.5 });
+    if (!bot) { cv.remove(); stage.append(brainWidget(true)); return; }
+    apply();
+  });
+  addEventListener('terminator:motion', apply); document.addEventListener('visibilitychange', apply); addEventListener('resize', apply);
+  later(() => { removeEventListener('terminator:motion', apply); document.removeEventListener('visibilitychange', apply); removeEventListener('resize', apply); if (bot) bot.destroy(); });
+  return stage;
+};
 function homeView() {
   const status = h('p', { class: 'net', role: 'status' });
-  const paintNet = () => { status.textContent = (net.ok === null ? 'Serveur : vérification…' : net.ok ? 'Serveur : en ligne' : 'Serveur : injoignable') + (pending() ? ` — ${pending()} tâche(s) en attente d’envoi` : ''); status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
+  const paintNet = () => { status.textContent = (net.ok === null ? 'Vérification du système…' : net.ok ? 'Système opérationnel • En ligne' : 'Système injoignable • Hors ligne') + (pending() ? ` — ${pending()} tâche(s) en attente d’envoi` : ''); status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
   paintNet(); addEventListener('terminator:net', paintNet); addEventListener('terminator:queue', paintNet); later(() => { removeEventListener('terminator:net', paintNet); removeEventListener('terminator:queue', paintNet); });
   const s = session();
-  return [h('div', { class: 'panel bubble m-enter' }, h('b', {}, 'Bonjour !'), h('p', {}, `Je suis TERMINATOR JEPA.${s ? ` Connecté : ${s.email || 'utilisateur'}.` : ' Connecte-toi pour utiliser les studios.'}`)),
+  return [h('div', { class: 'panel bubble m-enter' }, robotView('bust', 'avatar'), h('div', { class: 'bub-txt' }, h('b', {}, 'Bonjour !'), h('p', {}, `Je suis TERMINATOR JEPA.${s ? ` Connecté : ${s.email || 'utilisateur'}.` : ' Connecte-toi pour utiliser les studios.'}`))),
     s ? '' : loginPanel(),
     h('div', { class: 'tiles' }, TILES.map(([to, t, ic], i) => h('a', { class: 'tile m-enter m-press m-glow', href: `#/${to}`, vars: { '--i': i } }, ico(ic), h('span', {}, t)))),
     status];
 }
 function plusView() {
-  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'memoire', 'marketing', 'jepa', 'taches']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
+  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {
-  const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (modèle à choisir).'],
+  const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (GPU gratuits externes, file d’attente).'],
     ['voix', 'Studio Voix', 'Synthèse vocale et profils vocaux avec consentement.'], ['musique', 'Studio Musique', 'Compose de la musique à partir d’une description.'], ['montage', 'Montage', 'Assemble tes images et ton audio en vidéo.']];
-  return [h('div', { class: 'studios' }, L.map(([id, t, d], i) => { const sc = getScreen(id);
-    return h('a', { class: 'scard m-enter m-press m-glow', href: `#/${id}`, vars: { '--i': i } }, ico(id === 'montage' ? 'montage' : id), h('span', { class: 'sc-txt' }, h('b', {}, t), h('small', {}, d)),
-      h('em', { class: `badge ${sc.etat}` }, { actif: 'Disponible', test: 'À tester', demo: 'Démo', 'a-brancher': 'À brancher' }[sc.etat])); }))];
+  return [h('div', { class: 'studios' }, L.map(([id, t, d], i) => {
+    return h('a', { class: `scard s-${id} m-enter m-press m-glow`, href: `#/${id}`, vars: { '--i': i } }, ico(id === 'montage' ? 'montage' : id), h('span', { class: 'sc-txt' }, h('b', {}, t), h('small', {}, d)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')); }))];
 }
 
 function drawBars(g, w, hh, items) {
@@ -421,7 +540,6 @@ function drawBars(g, w, hh, items) {
   items.forEach(([lab, v], i) => { const bh = (hh - 34) * v / max; g.fillStyle = cols[i % cols.length]; g.fillRect(i * bw + bw * 0.2, hh - 16 - bh, bw * 0.6, bh);
     g.fillStyle = '#8aa0b8'; g.fillText(lab.slice(0, 5), i * bw + bw / 2, hh - 4); g.fillText(String(v), i * bw + bw / 2, hh - 19 - bh); });
 }
-/* ---- Tableau de bord : tout vient des tables réelles (RLS) ---- */
 function tableauView() {
   if (!session()) return [loginPanel()];
   const err = h('p', { class: 'err', role: 'alert' });
@@ -441,10 +559,10 @@ function tableauView() {
   }).catch((e) => { err.textContent = e.message; });
   addEventListener('resize', () => items.length && draw(items));
   return [userBar(), err, h('div', { class: 'dash' }, h('div', { class: 'panel' }, h('small', {}, 'Tâches en cours'), h('div', { class: 'ringrow' }, tasks, ring)), h('div', { class: 'panel' }, h('small', {}, 'Quota API'), quota, qnote)),
-    h('h2', {}, 'Activité des agents (24 h)'), bars, barsNote, h('h2', {}, 'Récents'), recents];
+    h('div', { class: 'panel' }, h('b', {}, 'Activité des agents'), bars, barsNote), h('div', { class: 'panel' }, h('b', {}, 'Récents'), recents),
+    h('div', { class: 'brandfoot' }, h('b', {}, 'TERMINATOR JEPA'), h('small', {}, 'Toujours plus loin…'))];
 }
 
-/* ---- Fichiers : créations réellement enregistrées dans le stockage ---- */
 function filesView() {
   if (!session()) return [loginPanel()];
   const err = h('p', { class: 'err', role: 'alert' });
@@ -459,22 +577,21 @@ function filesView() {
   return [userBar(), err, list];
 }
 
-/* ---- Montage : images (+ audio) de tes Fichiers -> vidéo, assemblée dans l'appareil ---- */
 function montageView() {
   if (!session()) return [loginPanel()];
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' }); const info = h('p', { class: 'note' }, 'Chargement de tes fichiers…');
-  const imgBox = h('div', { class: 'list' }); const audioSel = h('select', { 'aria-label': 'Audio' }, h('option', { value: '' }, 'Sans audio'));
+  const imgBox = h('div', { class: 'timeline' }); const audioSel = h('select', { 'aria-label': 'Audio' }, h('option', { value: '' }, 'Sans audio'));
   const secs = h('select', { 'aria-label': 'Durée par image' }, [2, 3, 5].map((n) => h('option', { value: n, selected: n === 3 ? '' : false }, `${n} s par image`)));
   const fmt = h('select', { 'aria-label': 'Format' }, h('option', { value: '1280x720' }, 'Paysage 16:9'), h('option', { value: '720x1280' }, 'Portrait 9:16'));
-  const title = h('input', { type: 'text', maxlength: 80, placeholder: 'Titre affiché sur la vidéo (facultatif)', 'aria-label': 'Titre' });
+  const title = h('input', { type: 'text', maxlength: 80, placeholder: 'Titre (facultatif)', 'aria-label': 'Titre affiché sur la vidéo' });
   let files = [];
   rest('GET', 'generations?select=id,kind,prompt,storage_path&storage_path=not.is.null&order=created_at.desc&limit=40').then((rows) => {
     files = rows; const imgs = rows.filter((r) => r.kind === 'image');
     info.textContent = imgs.length ? 'Coche les images à assembler (dans l’ordre de la liste).' : 'Aucune image : génère-en d’abord dans le Studio Image.';
-    imgBox.replaceChildren(...imgs.map((g) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: g.id }), (g.prompt || 'image').slice(0, 60))));
+    imgBox.replaceChildren(...imgs.map((g) => { const im = h('img', { alt: (g.prompt || 'image').slice(0, 60) }); signedUrl('creations', g.storage_path).then((u) => { im.src = u; }).catch(() => {}); return h('label', { class: 'tl-item' }, h('input', { type: 'checkbox', value: g.id }), im); }));
     rows.filter((r) => r.kind === 'voice' || r.kind === 'music').forEach((a) => audioSel.append(h('option', { value: a.id }, `${a.kind === 'music' ? 'Musique' : 'Voix'} — ${(a.prompt || '').slice(0, 40)}`)));
   }).catch((e) => { err.textContent = e.message; });
-  const go = h('button', { type: 'button' }, 'Créer la vidéo');
+  const go = h('button', { type: 'button', class: 'go' }, 'Exporter');
   go.onclick = async () => {
     const ids = [...imgBox.querySelectorAll('input:checked')].map((i) => i.value);
     if (!ids.length) { err.textContent = 'Choisis au moins une image.'; return; }
@@ -489,11 +606,11 @@ function montageView() {
     } catch (e) { out.replaceChildren(); err.textContent = e instanceof TypeError ? 'Lecture impossible (réseau ou autorisation du stockage).' : e.message; }
     go.disabled = false;
   };
-  return [h('div', { class: 'panel' }, info, imgBox, audioSel, secs, fmt, title, h('div', { class: 'btnrow' }, go), err), out,
-    h('p', { class: 'note' }, 'La vidéo est enregistrée en temps réel dans l’appareil (fondu entre images, titre, audio). Pas de découpage ni de timeline multipiste.')];
+  const tool = (t, el) => h('label', { class: 'tool' }, h('span', {}, t), el);
+  return [h('div', { class: 'preview' }, out), h('div', { class: 'panel' }, info, imgBox),
+    h('div', { class: 'tools4' }, tool('Durée', secs), tool('Format', fmt), tool('Audio', audioSel), tool('Texte', title)), err, h('div', { class: 'btnrow gorow' }, go)];
 }
 
-/* ---- Cerveau holographique : état = opérations réelles (voir viz/brain.js) ---- */
 function brainWidget(big) {
   const cv = h('canvas', { class: big ? 'brain big' : 'brain', 'aria-hidden': 'true' });
   const lab = h('span', { class: 'brain-label', role: 'status', 'aria-live': 'polite' });
@@ -514,7 +631,7 @@ document.addEventListener('focusout', () => { if (brainState() === 'ecoute') set
 function render() {
   cleanups.forEach((f) => f()); cleanups = [];
   const s = getScreen(parseHash(location.hash));
-  const main = $('#main'); const view = (VIEWS[s.id] || placeholder(s))();
+  const main = $('#main'); const view = (VIEWS[s.id] || VIEWS.accueil)();
   const isHome = s.id === 'accueil';
   const back = isHome ? '' : h('button', { type: 'button', class: 'back m-press', 'aria-label': 'Retour', onclick: () => { location.hash = `#/${{ image: 'studio', video: 'studio', voix: 'studio', musique: 'studio', montage: 'studio' }[s.id] || 'accueil'}`; } }, '‹');
   main.replaceChildren(h('header', { class: isHome ? 'holo-head home' : 'appbar' }, back, h('h1', { class: 'm-enter' }, s.titre), brainWidget(isHome)), ...view);
@@ -525,13 +642,21 @@ function render() {
 }
 addEventListener('hashchange', render);
 render(); syncFx();
-/* ---- Démarrage : la barre avance avec de VRAIES étapes (interface, session, ping serveur) ---- */
-const bar = $('#boot-bar'); const btxt = $('#boot-txt'); const bootCv = $('#boot-brain'); let bootRaf = 0;
+const bar = $('#boot-bar'); const btxt = $('#boot-txt'); const bootCv = $('#boot-robot'); let bootRaf = 0; let bootBot = null;
 const prog = (p, t) => { bar?.style.setProperty('--p', `${p}%`); if (t && btxt) btxt.textContent = t; };
-if (bootCv) { setBrain('execution'); const bg = bootCv.getContext('2d'); const bl = (t) => { if (!bootCv.isConnected) return; drawBrain(bg, 220, 200, t / 1000, 'execution', { detail: motion.profile === 'lite' ? 'low' : 'high' }); if (motion.profile !== 'off') bootRaf = requestAnimationFrame(bl); }; bl(performance.now()); }
+if (bootCv) {
+  bootBot = createRobot(bootCv, { view: 'full', fps: motion.profile === 'lite' ? 30 : 60, maxDpr: 1.5 });
+  if (bootBot) { if (motion.profile === 'off') bootBot.still(); else bootBot.start(); }
+  else {
+    setBrain('execution'); const bg = bootCv.getContext('2d'); bootCv.width = 220; bootCv.height = 200;
+    const bl = (t) => { if (!bootCv.isConnected) return; drawBrain(bg, 220, 200, t / 1000, 'execution', { detail: motion.profile === 'lite' ? 'low' : 'high' }); if (motion.profile !== 'off') bootRaf = requestAnimationFrame(bl); };
+    bl(performance.now());
+  }
+}
+const bootStart = performance.now();
 let booted = false;
-const endBoot = () => { if (booted) return; booted = true; cancelAnimationFrame(bootRaf); if (brainState() === 'execution') setBrain('repos'); $('#splash')?.remove(); };
+const endBoot = () => { if (booted) return; booted = true; cancelAnimationFrame(bootRaf); if (bootBot) bootBot.destroy(); if (brainState() === 'execution') setBrain('repos'); $('#splash')?.remove(); };
 prog(40, session() ? 'Session trouvée…' : 'Interface chargée…');
-pingServer().then((ok) => { if (ok) syncQueue(); prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : 500); });
+pingServer().then((ok) => { if (ok) syncQueue(); prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : Math.max(0, 2200 - (performance.now() - bootStart))); });
 setTimeout(endBoot, 7000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

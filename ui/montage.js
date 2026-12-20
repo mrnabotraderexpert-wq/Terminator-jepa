@@ -1,4 +1,3 @@
-/* Montage dans le navigateur : images (+ audio) -> vidéo, enregistrée en temps réel avec MediaRecorder. Aucun serveur, aucun service payant. */
 export async function renderSlideshow({ images, seconds = 3, fade = 0.5, title = '', width = 1280, height = 720, audio = null, fps = 25, onProgress = () => {} }) {
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) throw new Error('Cet appareil ne sait pas enregistrer de vidéo (MediaRecorder absent).');
   if (!images || !images.length) throw new Error('Choisis au moins une image.');

@@ -1,4 +1,38 @@
+## 0.20.0
+- Robot 3D animé en WebGL (démarrage et accueil), repli automatique sans WebGL.
+- Retrait des données de démonstration et des écrans non reliés.
+- Code livré sans commentaires.
+
 # Changelog
+
+## 0.19.0
+- **GPU payant à l'usage, prêt mais ÉTEINT par défaut** (`docs/GPU-PAYANT.md`) : nouvelle Edge Function `gen-paid` (fal.ai : Wan 2.2 5B pour la vidéo, ACE-Step pour la musique, modèles permissifs en amont) branchée derrière la même file `gen_jobs`. Modes `fallback` (payant seulement si aucun GPU gratuit) et `always` ; budget par 24 h, plafonds par utilisateur, coût réservé avant l'envoi puis annulé en cas d'échec ; webhook relu chez fal (contenu jamais cru) + vérification « check » de l'app comme filet ; annulation répercutée chez fal.
+- Application : `ui/gen.js` envoie, vérifie et annule côté payant ; textes sans fournisseur ni prix ; barre de progression indéterminée quand le GPU payant ne donne pas de progression.
+- Base : migration `gen_paid_hardening_and_queue_info` (droits `anon`/`authenticated` retirés sur les tables payantes et workers ; `gen_queue_info` expose `paid_mode`). Moteur d'argent (`gen_paid_*`, `gen_enqueue`, `gen_reap`) testé sur la vraie base dans une transaction annulée. Instantané de la migration précédente : `supabase/migrations/`.
+- Code des Edge Functions `gen-worker` (déployée en 0.18.0 mais non archivée) et `gen-paid` ajouté à `supabase/functions/`.
+- Tests : 10 nouveaux (fonction `gen-paid`), 4 nouveaux (application). **Non testé en réel : aucun appel à fal.ai** (voir le premier essai à 1 $ dans la doc). Non construit : crédits / abonnements clients.
+
+## 0.18.0
+- **Vidéo et musique IA sur GPU gratuits externes** (Kaggle, Colab), sans serveur personnel ni paiement : file d'attente Supabase (`gen_jobs`, `gen_workers`, `gen_limits`), fonctions `gen_enqueue` / `gen_poll` / `gen_cancel` (nouvelles), Edge Function `gen-worker` réservée aux GPU (jeton haché, aucun accès SQL ni clé service_role).
+- Application : les écrans Vidéo et Musique envoient dans la file, affichent position, progression, annulation, quotas et disponibilité des GPU, reprennent le suivi après fermeture ; résultat dans Fichiers. Nouveau module `ui/gen.js` (+ `rpc` dans `api.js`). `cancelGen` et les autres actions renvoient toujours une promesse rejetée (jamais une exception synchrone).
+- Worker Python `gpu-worker/` (CogVideoX-2b, MusicGen small) et carnet autonome `kaggle/terminator-gpu-worker.ipynb` ; arrêt automatique sans demande pour préserver le quota gratuit.
+- Documentation : `docs/GPU-GRATUIT.md` (options vérifiées, mise en route, limites). 26 tests Python worker + 6 tests Node file ; suite complète verte.
+- **Non testé en réel** : modèles sur GPU, appel Internet de `gen-worker`, envoi du fichier (premier essai Kaggle à faire).
+
+## 0.17.2
+- Écran Chat : la zone de saisie ne recouvre plus les images (défilement automatique vers le dernier message, y compris après chargement de l'image, et à l'ouverture du clavier).
+- Boutons du chat sur une seule ligne (« Image » remplace « Créer une image », libellé d'accessibilité conservé).
+- Image du chat limitée à 55 % de la hauteur d'écran ; marge sous l'en-tête au défilement.
+- **Voix dans le chat** : bouton micro (dictée → `/api/stt`), « Écouter » sur chaque réponse (`/api/tts`, français), « Traduire… » (`/api/translate`). Aucun de ces trois appels n'a été testé en réel (modèles Workers AI non vérifiés).
+- **Image et PDF dans le chat** (bouton « 📎 Fichier ») : nouvelle route Worker `/api/ask` (routeur hybride) → Edge Function `gemini-multimodal` (Gemini, clé côté Supabase, déployée sur le projet « Terminator jepa »). Images : secours automatique vers Workers AI si Gemini échoue ; PDF : aucun secours. Avertissement avant chaque PDF (service gratuit pouvant réutiliser les données). Le fichier n'est pas conservé, seulement la question et la réponse. 4 nouveaux tests Worker (82 au total). **Aucun appel réel Gemini n'a été fait** (Supabase et Gemini simulés dans les tests).
+- **Étape 2 — Historique et mémoire** : l'Historique liste désormais les conversations (recherche par titre et contenu, « Reprendre » une conversation dans le chat, suppression avec confirmation) en plus des créations ; bouton « Retenir » sur les messages du chat (enregistre dans la mémoire, 500 caractères max) ; note sur la limite des 15 mémoires récentes utilisées par le chat ; l'erreur brute d'une création échouée n'est plus affichée. Aucune migration : les règles RLS existantes suffisent. Recherche par mots-clés uniquement (la recherche sémantique viendra avec les embeddings, étape 3). 85 tests.
+- Non testé sur Android : à vérifier avec une nouvelle capture.
+
+## 0.17.1
+- **Masquage des détails techniques** : messages publics uniquement (Worker et interface), codes d'erreur neutres, texte amont jamais relayé ; `/api/health` réduit à `{ok:true}` ; `/api/status` sans fournisseur ni modèle.
+- **Administration côté serveur** : `/api/admin/status` réservé aux identifiants de `ADMIN_USER_IDS` (404 sinon) ; l'écran « Gestion des modèles » devient « Administration » et n'utilise plus `hf-image` ni les secrets en clair.
+- Nouvelles routes Worker : `/api/translate`, `/api/stt` (modèles non testés en réel). **Pas encore d'écran dans l'app** pour ces routes ni pour `/api/vision`.
+- Tests : 38 UI + 37 Worker/routage. Comportement modifié volontairement : l'erreur serveur n'est plus affichée brute.
 
 ## 0.17.0
 - **Backend Cloudflare Worker** (`worker/`, `wrangler.jsonc`) devant le site statique inchangé : routes `/api/*` avec authentification Supabase, validation d'entrée, limitation de débit, quota quotidien (échec fermé), CORS restreint, journaux sans données sensibles, mode strictement gratuit.

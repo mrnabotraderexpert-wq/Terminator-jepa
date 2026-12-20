@@ -1,5 +1,3 @@
-// Journal structuré SANS données sensibles : seuls des champs d'une liste blanche sont écrits.
-// Jamais de prompt, de message, de jeton, de clé, d'e-mail ni de corps de réponse.
 const ALLOWED = new Set(['id', 'route', 'method', 'status', 'ms', 'code', 'service', 'ok']);
 
 export function log(level, fields) {

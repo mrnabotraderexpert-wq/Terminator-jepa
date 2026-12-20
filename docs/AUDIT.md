@@ -68,3 +68,9 @@ Règle : rien n'est « opérationnel » sans preuve. **Réel** = vérifié contr
 | Node Worker + routage UI | — | 32/32 | **simulés** (Supabase, Workers AI) — pas une validation de production |
 | Contrôle de sécurité du dépôt (aucun JWT service_role / clé privée dans `ui/`) | — | OK, vérifié par mutation | réel (analyse de fichiers) |
 | Compatibilité Android réelle, APK | — | **non testés** | |
+
+## 9. Addendum du 20/12/2026 — preuves tirées du projet réel (lecture seule)
+- **Chat Gemini : fonctionne.** `api_usage` : 6 appels `gemini-3.5-flash-lite` réussis (19/12, 21:08→22:21 UTC) et 1 échec antérieur ; journaux : `gemini-chat` POST 200.
+- **Génération d'images : aucune trace de réussite.** Tables `generations` et `api_usage` (HF) : 0 ligne. Journaux des Edge Functions : `hf-image` POST **500** les 20/12 à 00:22 et 00:36 UTC ; un seul POST 200 (19/12, 22:20), probablement l'action `health` (aucune génération enregistrée). Le 500 correspond, dans le code, à un secret HF absent, un échec d'insertion ou un échec de stockage. Si l'image fonctionnait ailleurs (autre Worker, autre projet), ce n'est pas visible ici : merci de me dire où.
+- Un seul utilisateur (`auth.users` = 1) ; 8 messages, 4 conversations, 2 exécutions d'agents.
+- `profiles` n'a pas de colonne de rôle : l'administration repose donc sur `ADMIN_USER_IDS` (Worker).

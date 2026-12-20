@@ -11,7 +11,7 @@ export function detectEnv(win) {
   try {
     const c = win.document.createElement('canvas');
     webgl = !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch { /* webgl indisponible */ }
+  } catch {  }
   return {
     prefersReducedMotion: mm('(prefers-reduced-motion: reduce)'),
     saveData: !!(nav.connection && nav.connection.saveData),
@@ -33,10 +33,9 @@ function load(storage) {
   try { return JSON.parse(storage.getItem(KEY)) || {}; } catch { return {}; }
 }
 function save(storage, v) {
-  try { storage.setItem(KEY, JSON.stringify(v)); } catch { /* stockage indisponible */ }
+  try { storage.setItem(KEY, JSON.stringify(v)); } catch {  }
 }
 
-/** Démarre le système de motion. Dépendances injectables pour les tests. */
 export function startMotion({ win = window, storage = win.localStorage } = {}) {
   const root = win.document.documentElement;
   let settings = load(storage);
@@ -50,7 +49,6 @@ export function startMotion({ win = window, storage = win.localStorage } = {}) {
     onChange: (next) => { profile = next; applyProfile(root, next, env); emit(next); },
   });
 
-  // Suit le réglage système « réduire les animations » en direct.
   const mq = win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)');
   const onMq = () => api.refresh({ prefersReducedMotion: mq.matches });
   if (mq && mq.addEventListener) mq.addEventListener('change', onMq);

@@ -1,4 +1,3 @@
-"""Interface CLI du studio MUSIC AI."""
 import argparse
 from .engine import MusicEngine, MusicGenerationError
 from .prompts import build_music_prompt, MUSIC_STYLES

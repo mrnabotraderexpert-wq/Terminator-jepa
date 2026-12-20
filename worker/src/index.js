@@ -1,17 +1,19 @@
-// Point d'entrée du Worker TERMINATOR JEPA.
-// - /api/*  : API (ce fichier). - tout le reste : site statique existant (binding ASSETS), inchangé.
 import { HttpError, json, corsHeaders, allowedOrigin } from './lib/http.js';
 import { authenticate } from './lib/auth.js';
 import { rateLimit } from './lib/limits.js';
 import { availability, strictFree } from './lib/services.js';
 import { log } from './lib/log.js';
 import { proxy, proxyRoutes } from './routes/proxy.js';
-import { image, vision, tts } from './routes/ai.js';
+import { image, vision, tts, translate, stt } from './routes/ai.js';
+import { ask } from './routes/ask.js';
 
 const AUTHED = {
   'POST /api/image': image,
   'POST /api/vision': vision,
   'POST /api/tts': tts,
+  'POST /api/translate': translate,
+  'POST /api/stt': stt,
+  'POST /api/ask': ask,
   ...Object.fromEntries(proxyRoutes.map((n) => [`POST /api/${n}`, (req, env, user) => proxy(n, req, env, user)])),
 };
 
@@ -24,16 +26,13 @@ export async function handleApi(request, env) {
     if (!allowedOrigin(request, env)) return new Response(null, { status: 403 });
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   }
-  // Origine navigateur non autorisée : refusée pour toute route (protège contre l'usage depuis un site tiers).
   if (request.headers.get('Origin') && !allowedOrigin(request, env)) throw new HttpError(403, 'origin_forbidden', 'Origine non autorisée.');
 
-  if (key === 'GET /api/health') {
-    // Public et minimal : aucune valeur de secret, seulement des booléens de présence.
-    return json({ ok: true, strict_free: strictFree(env), bindings: { ai: !!env.AI, assets: !!env.ASSETS }, secrets_present: { service_role: !!env.SUPABASE_SERVICE_ROLE_KEY } });
-  }
-  const handler = AUTHED[key] || (key === 'GET /api/status' ? statusRoute : null);
+  if (key === 'GET /api/health') return json({ ok: true });
+
+  const handler = AUTHED[key] || (key === 'GET /api/status' ? statusRoute : key === 'GET /api/admin/status' ? adminStatusRoute : null);
   if (!handler) {
-    const known = Object.keys(AUTHED).some((k) => k.endsWith(` ${path}`)) || path === '/api/status';
+    const known = Object.keys(AUTHED).some((k) => k.endsWith(` ${path}`)) || path === '/api/status' || path === '/api/admin/status';
     throw known ? new HttpError(405, 'method_not_allowed', 'Méthode non autorisée.') : new HttpError(404, 'not_found', 'Route inconnue.');
   }
   const user = await authenticate(request, env);
@@ -41,8 +40,16 @@ export async function handleApi(request, env) {
   return handler(request, env, user);
 }
 
+export const isAdmin = (env, user) => String(env.ADMIN_USER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(user.id);
+
 async function statusRoute(request, env) {
-  return json({ strict_free: strictFree(env), services: availability(env), limits: { daily_per_user: Number(env.DAILY_LIMIT_PER_USER) || 50, per_minute: Number(env.RATE_LIMIT_PER_MINUTE) || 30 } });
+  const by = Object.fromEntries(availability(env).map((s) => [s.id, s.available]));
+  return json({ features: { chat: by.gemini, image: by['workers-ai-image'], vision: by['workers-ai-vision'], voice: by['workers-ai-tts'], transcription: by['workers-ai-stt'], translation: by['workers-ai-translate'], video: false, music: false } });
+}
+
+async function adminStatusRoute(request, env, user) {
+  if (!isAdmin(env, user)) throw new HttpError(404, 'not_found', 'Route inconnue.');
+  return json({ strict_free: strictFree(env), services: availability(env), limits: { daily_per_user: Number(env.DAILY_LIMIT_PER_USER) || 50, per_minute: Number(env.RATE_LIMIT_PER_MINUTE) || 30 }, bindings: { ai: !!env.AI, assets: !!env.ASSETS }, secrets_present: { service_role: !!env.SUPABASE_SERVICE_ROLE_KEY } });
 }
 
 export default {
@@ -60,7 +67,7 @@ export default {
         code = e.code;
         res = json({ error: e.message, code: e.code, request_id: id, ...e.extra }, e.status, e.extra.retry_after ? { 'Retry-After': String(e.extra.retry_after) } : {});
       } else {
-        code = 'internal_error'; // détails jamais renvoyés ni journalisés (ils pourraient contenir des données)
+        code = 'internal_error';
         res = json({ error: 'Erreur interne.', code, request_id: id }, 500);
       }
     }
