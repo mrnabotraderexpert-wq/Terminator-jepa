@@ -1,6 +1,11 @@
 {
-  "name": "terminator-phase-10",
+  "name": "terminator-jepa",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/phase10/*.test.mjs" }
+  "scripts": {
+    "test": "node --test tests/phase10/*.test.mjs tests/worker/*.test.mjs",
+    "test:worker": "node --test tests/worker/*.test.mjs",
+    "deploy": "npx wrangler deploy",
+    "dev": "npx wrangler dev"
+  }
 }

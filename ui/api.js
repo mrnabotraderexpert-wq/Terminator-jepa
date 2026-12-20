@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from './config.js';
 import { trackBrain } from './viz/brain.js';
 
 const WORK = { 'gemini-chat': 'reflexion', 'agent-run': 'collaboration', 'hf-image': 'generation', marketing: 'planification' };
@@ -42,7 +42,24 @@ async function accessToken() {
 }
 
 /** Appelle une Edge Function. Les erreurs du serveur sont renvoyées telles quelles (aucune réponse inventée). */
-export const callFunction = (name, body) => trackBrain(WORK[name] || 'execution', () => callFunctionRaw(name, body));
+export const callFunction = (name, body) => trackBrain(WORK[name] || 'execution', () => route(name, body));
+// Image et voix : Worker Cloudflare (Workers AI, quota gratuit). Hugging Face n'offre plus de crédit gratuit : musique et vidéo
+// n'y sont donc plus envoyées (aucune dépense automatique). Les autres fonctions restent sur Supabase, inchangées.
+function route(name, body) {
+  if (name === 'hf-image' && body && body.action !== 'health') {
+    if (body.kind === 'image' || body.kind === undefined) return callWorker('image', { prompt: body.prompt });
+    if (body.kind === 'tts') return callWorker('tts', { text: body.prompt });
+    return Promise.reject(new Error('Indisponible en mode gratuit : aucun moteur de ' + (body.kind === 'video' ? 'vidéo' : 'musique') + ' gratuit n’est connecté.'));
+  }
+  return callFunctionRaw(name, body);
+}
+async function callWorker(path, body) {
+  const t = await accessToken();
+  const r = await fetch(`${WORKER_URL}/api/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
 async function callFunctionRaw(name, body) {
   const t = await accessToken();
   const r = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {

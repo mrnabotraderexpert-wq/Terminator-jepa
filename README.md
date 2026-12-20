@@ -10,7 +10,10 @@ Version : voir `VERSION`. Journal des changements : `CHANGELOG.md`. État de pr�
 | 08 | Music AI (prompts, adaptateur MusicGen local hors ligne) | Code + tests de validation. Génération audio non testée (AudioCraft/PyTorch absents). |
 | 09 | Media Studio + titres animés/fondus FFmpeg | Code + tests ; rendu FFmpeg réel vérifié ; bug d'affichage des erreurs du CLI corrigé. |
 | 10 | Motion Design global + interface mobile (PWA) + visualisations JEPA et agents | Code + 28 tests Node + test réel Chromium. Visualisations alimentées par des **données de démonstration étiquetées**. |
+| 17 | Worker Cloudflare (API gratuite : image, voix, vision, passerelle Gemini/agents), mode strictement gratuit | Code + 32 tests à upstreams simulés ; **non déployé/testé en réel** (`docs/CLOUDFLARE.md`). |
 | 01–07 | Fondations, JEPA, mémoire, agents, image, vidéo, voix | **Absentes** de ce dépôt (non fournies). Les écrans correspondants sont des emplacements « Non branché ». |
+
+Audit complet et état réel : `docs/AUDIT.md`. Déploiement Cloudflare : `docs/CLOUDFLARE.md`.
 
 ## Tester
 ```bash

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0
+- **Backend Cloudflare Worker** (`worker/`, `wrangler.jsonc`) devant le site statique inchangé : routes `/api/*` avec authentification Supabase, validation d'entrée, limitation de débit, quota quotidien (échec fermé), CORS restreint, journaux sans données sensibles, mode strictement gratuit.
+- **Image et voix sur Workers AI** (quota gratuit Cloudflare) ; `/api/vision` (questions sur une image). Passerelle vers `gemini-chat`, `agent-run`, `marketing` (inchangées).
+- **Hugging Face désactivé** : plus aucun crédit gratuit (402) et risque de facturation ; musique/vidéo n'envoient plus rien. Voir `docs/AUDIT.md`.
+- Code des 4 Edge Functions archivé dans `supabase/functions/` (il n'existait que dans Supabase).
+- 32 tests Worker/routage (upstreams **simulés**) ; 37 tests UI inchangés.
+- Non testé en réel : Worker déployé, Workers AI, Gemini. Non fait : vidéo, musique, STT, tâches asynchrones, orchestration d'agents.
+
 ## 0.16.0
 - Montage réel dans l'app : images + audio de tes Fichiers -> vidéo (fondu, titre, 16:9 ou 9:16), enregistrée dans l'appareil (MediaRecorder), téléchargeable. Testé dans Chromium avec audio.
 - Mode hors ligne : les générations demandées sans réseau sont gardées sur l'appareil (20 max) et envoyées automatiquement au retour de la connexion.

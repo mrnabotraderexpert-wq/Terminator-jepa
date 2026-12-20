@@ -1,4 +1,4 @@
-const CACHE = 'terminator-ui-v0.16.0'; // doit suivre le fichier VERSION (vérifié par les tests)
+const CACHE = 'terminator-ui-v0.17.0'; // doit suivre le fichier VERSION (vérifié par les tests)
 const FILES = ['./', 'index.html', 'app.css', 'holo.css', 'app.js', 'router.js', 'screens.js', 'config.js', 'api.js', 'manifest.webmanifest',
   'motion/index.js', 'motion/profile.js', 'motion/governor.js', 'motion/tokens.json', 'motion/motion.css',
   'data/contract.js', 'data/demo.js', 'data/source.js', 'viz/jepa.js', 'viz/brain.js', 'queue.js', 'montage.js', 'viz/agents.js',

@@ -1,0 +1,35 @@
+{
+  // Worker TERMINATOR JEPA : sert l'interface statique (ui/) ET l'API /api/*.
+  // Le nom doit rester "terminator-jepa" pour redéployer sur terminator-jepa.<compte>.workers.dev
+  // sans créer un second Worker. Aucun secret ici : voir docs/CLOUDFLARE.md.
+  "name": "terminator-jepa",
+  "main": "worker/src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./ui",
+    "binding": "ASSETS",
+    // Seules les routes /api/* passent d'abord par le Worker ; le reste reste servi comme avant (site statique).
+    "run_worker_first": ["/api/*"]
+  },
+  // Workers AI : quota gratuit de 10 000 « neurons » par jour sur le plan Workers Free ;
+  // au-delà, les appels échouent (pas de facturation automatique sur ce plan).
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true },
+  "vars": {
+    // Valeurs PUBLIQUES (la clé « publishable » est déjà dans ui/config.js).
+    "SUPABASE_URL": "https://echpzhveriistjhmwmba.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_AA5hH3mXpw2bAIJoqHhYfQ_i3Cxy_Uz",
+    // Mode strictement gratuit : refuse tout fournisseur marqué payant ou non vérifié.
+    "STRICT_FREE": "true",
+    // Origines autorisées en plus du site lui-même (l'APK Capacitor utilise https://localhost).
+    "ALLOWED_ORIGINS": "https://localhost",
+    "DAILY_LIMIT_PER_USER": "50",
+    "RATE_LIMIT_PER_MINUTE": "30",
+    // Identifiants de modèles Workers AI : à confirmer dans le catalogue au déploiement.
+    "AI_IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
+    "AI_VISION_MODEL": "@cf/meta/llama-3.2-11b-vision-instruct",
+    "AI_TTS_MODEL": "@cf/myshell-ai/melotts"
+  }
+  // Secrets (à créer avec `wrangler secret put`, jamais ici) :
+  //   SUPABASE_SERVICE_ROLE_KEY  (facultatif mais recommandé : enregistre quotas et historique)
+}
