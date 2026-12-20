@@ -8,8 +8,8 @@ const ui = (p) => new URL(`../../ui/${p}`, import.meta.url);
 const read = (p) => readFileSync(ui(p), 'utf8');
 
 test('les écrans existent, ids uniques', () => {
-  assert.equal(SCREENS.length, 20);
-  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 20);
+  assert.equal(SCREENS.length, 21);
+  assert.equal(new Set(SCREENS.map((s) => s.id)).size, 21);
 });
 test('la navigation ne pointe que vers des écrans existants', () => NAV.forEach((id) => assert.equal(getScreen(id).id, id)));
 test('routeur : valide, inconnu, vide et tentative d’injection => accueil sûr', () => {
@@ -34,7 +34,7 @@ test('index.html référence des fichiers existants et le motion est chargé ava
   assert.ok(html.indexOf('motion/motion.css') < html.indexOf('app.css'));
 });
 test('aucune dépendance externe : pas d’URL http(s) dans l’interface', () => {
-  for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'router.js', 'screens.js', 'viz/robot.js', 'viz/agents.js']) assert.ok(!/https?:\/\//.test(read(f)), f);
+  for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'router.js', 'screens.js', 'viz/robot.js', 'viz/agents.js', 'automation.js']) assert.ok(!/https?:\/\//.test(read(f)), f);
 });
 import { readdirSync } from 'node:fs';
 test('le service worker liste TOUS les fichiers de l’interface (hors-ligne complet)', () => {

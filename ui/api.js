@@ -101,6 +101,7 @@ const RPC_MSG = {
   bad_prompt: 'La description doit contenir entre 3 et 1000 caractères.',
   bad_params: 'Options de création invalides.',
   bad_kind: 'Ce type de création n’est pas pris en charge.',
+  long_music_off: 'Les morceaux de plus de 30 secondes ne sont pas disponibles pour le moment. Choisis 30 secondes ou moins.',
   not_authenticated: 'Session expirée : reconnecte-toi.',
 };
 export function rpcError(e) {

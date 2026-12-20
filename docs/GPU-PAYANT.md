@@ -76,3 +76,7 @@ Vérifié :
 ## Pas encore construit (la suite logique)
 
 Facturation de tes clients : crédits ou abonnement, paiement (Orange Money / Moov / carte), solde par utilisateur, reçus, conditions d'utilisation et modération renforcée. Aujourd'hui le GPU payant est financé par toi, borné par les plafonds ci-dessus.
+
+## Musique longue (0.22.0)
+
+Les morceaux de plus de 30 secondes (jusqu'à 3 min 45 s) passent obligatoirement par la génération payante : le GPU gratuit est limité à 30 secondes. Tant que le mode payant est éteint, l'application refuse ces durées. Coût indicatif : 0,0002 $ par seconde, soit environ 4,5 cents pour 225 s ; la réserve `music_cents` (5) la couvre. Un morceau long n'est jamais renvoyé vers le GPU gratuit si le budget du jour ou la limite par utilisateur est atteint : il échoue avec un message clair.

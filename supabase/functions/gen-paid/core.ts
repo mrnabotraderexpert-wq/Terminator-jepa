@@ -8,6 +8,7 @@ export type Kind = keyof typeof MODELS;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 export const MAX_BYTES = 50 * 1024 * 1024;
+export const MAX_MUSIC_SECONDS = 225;
 
 export function buildInput(kind: Kind, prompt: string, params: Record<string, unknown> = {}) {
   if (kind === "video") {
@@ -18,7 +19,7 @@ export function buildInput(kind: Kind, prompt: string, params: Record<string, un
     };
   }
   const s = Number(params.seconds);
-  const duration = Number.isFinite(s) ? Math.min(60, Math.max(5, Math.round(s))) : 20;
+  const duration = Number.isFinite(s) ? Math.min(MAX_MUSIC_SECONDS, Math.max(5, Math.round(s))) : 20;
   return { tags: prompt, lyrics: "[inst]", duration, number_of_steps: 27, enable_safety_checker: true };
 }
 

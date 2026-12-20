@@ -40,7 +40,8 @@ test('entrées des modèles : bornées, sans rien copier de dangereux depuis le 
   assert.equal(v.aspect_ratio, '9:16'); assert.equal(v.num_frames, 121); assert.equal(v.resolution, '720p'); assert.equal(v.enable_safety_checker, true);
   assert.equal(buildInput('video', 'p', { aspect_ratio: 'x' }).aspect_ratio, '16:9');
   assert.equal(buildInput('music', 'lofi', { seconds: 30 }).duration, 30);
-  assert.equal(buildInput('music', 'lofi', { seconds: 100000 }).duration, 60);
+  assert.equal(buildInput('music', 'lofi', { seconds: 225 }).duration, 225);
+  assert.equal(buildInput('music', 'lofi', { seconds: 100000 }).duration, 225);
   assert.equal(buildInput('music', 'lofi', { seconds: -4 }).duration, 5);
   assert.equal(buildInput('music', 'lofi', {}).duration, 20);
   assert.equal(buildInput('music', 'lofi', {}).lyrics, '[inst]');

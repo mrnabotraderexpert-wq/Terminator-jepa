@@ -1,3 +1,20 @@
+## 0.23.0
+- **Connecteurs sur validation** (e-mail, Telegram, Slack) : nouvelle section « Actions à valider » dans l'écran Automatisation, avec le contenu exact avant approbation, et formulaire « Préparer un envoi ». Un agent peut demander une action (bloc extrait par `agent-tick`, redéployé en version 2) ; rien ne part sans approbation. Clés uniquement dans les secrets Supabase. Voir `docs/CONNECTEURS.md`.
+- Base : migration `agent_actions` appliquée sur le projet (table en lecture seule pour l'application, fonctions `action_create`, `action_decide`, `action_cancel`, et `action_propose`, `action_claim`, `action_finish` réservées à `service_role`). Testée sur la vraie base dans une transaction annulée.
+- Nouvelle Edge Function `connector-run` (déployée) : n'exécute que les actions approuvées, une seule fois, quotas par connecteur, journaux sans contenu ni adresse de fournisseur.
+- Migration `knowledge_library` (extension `vector`, tables `knowledge_docs` et `knowledge_chunks`, fonction `match_chunks`) appliquée sur le projet et archivée ici. **Aucune route Worker ni écran ne l'utilise encore** : la bibliothèque de connaissances n'est pas construite.
+- Tests : 129 Node + `tests/phase10/actions_browser.py` (Chromium). **Non testé en réel : aucun envoi vers un fournisseur (aucun secret créé), ni le modèle produisant un bloc d'action.**
+
+## 0.22.0
+- **Musique jusqu'à 3 min 45 s** (10 s, 30 s, 1, 2, 3 min, 3 min 45 s). Jusqu'à 30 s : GPU gratuit comme avant. Au-delà : obligatoirement la génération payante à l'usage (le GPU gratuit est limité à 30 s par son modèle), jamais de repli silencieux vers le gratuit. Si le payant est éteint, l'application refuse clairement les durées > 30 s. Migration `music_long_duration` appliquée et testée sur la base (transaction annulée) ; Edge Function `gen-paid` redéployée avec le plafond à 225 s.
+- Coût : environ 4,5 cents pour 225 s au tarif public du modèle ; la réserve de 5 cents par morceau la couvre. **Le mode payant reste éteint par défaut** (budget à 0) et n'a jamais été testé avec un vrai appel au fournisseur.
+
+## 0.21.0
+- **Écran Automatisation** (`#/automatisation`, aussi accessible depuis « Centre des agents » et « Plus ») : lancer une mission (l'agent principal planifie, les agents travaillent, réponse finale), confier une tâche à un agent précis, planifier des tâches récurrentes (toutes les heures à chaque semaine), voir les étapes de chaque mission, approuver / rejeter les résultats, annuler, suspendre, lancer maintenant ou supprimer une planification. Quotas et validations affichés, rafraîchissement automatique toutes les 10 s.
+- **Correction critique de l'automatisation** : le cron appelait `agent-tick` chaque minute mais `service_role` n'avait pas le droit d'exécuter `agent_claim`, `agent_complete`, `agent_plan_apply` et `agent_fail` (erreur `claim_failed`, aucune tâche ne démarrait). Migration `agent_service_role_execute_grants` appliquée sur le projet. Vérifié en réel : plan, étapes des agents créatif et analyste, réponse finale, puis attente de validation humaine.
+- **Icône de l'APK** : nouveau logo (T + JEPA) en icônes Android à toutes les densités (carrée arrondie, ronde, couche adaptative), écrans de démarrage, icônes web (192, 512, maskable, Apple). Le workflow APK copie désormais `android-res/` dans le projet Android (étape qui manquait : l'icône n'était jamais appliquée) et vérifie la copie.
+- Tests : 116 Node (dont les tests `agent-tick`, jusque-là hors de `npm test`) + test Chromium `tests/phase10/automation_browser.py`. **Non testé en réel : la compilation de l'APK** (le workflow n'a pas encore été exécuté sur GitHub).
+
 ## 0.20.0
 - Robot 3D animé en WebGL (démarrage et accueil), repli automatique sans WebGL.
 - Retrait des données de démonstration et des écrans non reliés.

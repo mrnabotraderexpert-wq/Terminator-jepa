@@ -4,6 +4,7 @@ export const SCREENS = [
   { id: 'commandes',  titre: 'Centre de commandes',     icone: '⌘' },
   { id: 'memoire',    titre: 'Mémoire',                 icone: '▤' },
   { id: 'agents',     titre: 'Centre des agents',       icone: '⬡' },
+  { id: 'automatisation', court: 'Auto', titre: 'Automatisation', icone: '⟳' },
   { id: 'studio', court: 'Studio',     titre: 'Studios créatifs',        icone: '✧' },
   { id: 'image',      titre: 'Générateur d’images',     icone: '▣' },
   { id: 'video',      titre: 'Générateur vidéo',        icone: '▶' },

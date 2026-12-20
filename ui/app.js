@@ -11,7 +11,8 @@ import { drawAgents } from './viz/agents.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { startRecording, micSupported } from './voice.js';
 import { cleanTerm, convPath, msgSearchPath, isUuid, toChatLog } from './history.js';
-import { session, signIn, signUp, signOut, callFunction, adminStatus, worker, isSupabaseUrl, rest, uploadFile, removeFiles, signedUrl } from './api.js';
+import { session, signIn, signUp, signOut, callFunction, adminStatus, worker, isSupabaseUrl, rest, rpc, uploadFile, removeFiles, signedUrl } from './api.js';
+import { STATE, EVERY, START, everyLabel, clip, canCancel, canDecide, failLabel, autoError, SCHEDULE_STATUS, CONNECTORS, ACTION_LABEL, ACTION_DOT, actionKey, canApproveAction, canSendAction, canCancelAction, actionPreview, actionFail, buildActionParams, actionSummary } from './automation.js';
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -25,7 +26,8 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.22.0';
+const MUSIC_OPTS = [[10, '10 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [225, '3 min 45 s']];
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
 const motion = startMotion({ win: window });
 
@@ -232,7 +234,7 @@ function genView(kind) {
   if (!session()) return [loginPanel()];
   const T = kind === 'video'
     ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', opts: null, note: 'Vidéo d’environ 6 secondes. Sur un GPU gratuit, compte 20 à 40 minutes par vidéo, parfois plus.' }
-    : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', opts: [[10, '10 secondes'], [20, '20 secondes'], [30, '30 secondes']], note: 'Sur un GPU gratuit, compte quelques minutes par morceau.' };
+    : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', opts: MUSIC_OPTS, note: 'Jusqu’à 30 secondes : GPU gratuit, compte quelques minutes par morceau. Au-delà (jusqu’à 3 min 45 s) : génération longue, plus rapide, dans la limite des places du jour.' };
   const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
   const secs = T.opts ? h('select', { 'aria-label': 'Durée' }, T.opts.map(([v, l]) => h('option', { value: v }, l))) : '';
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
@@ -414,7 +416,7 @@ const VIEWS = {
   historique: historyView,
   modeles: modelsView,
   marketing: marketingView,
-  agents: agentsView, montage: montageView,
+  agents: agentsView, automatisation: automationView, montage: montageView,
   accueil: homeView, plus: plusView, studio: studioView, tableau: tableauView, fichiers: filesView,
   securite: () => [h('p', { class: 'lead' }, 'Autonomie supervisée : l’humain décide pour toute action sensible.'),
     ...[['Niveau 1 — faible', 'Analyse, recherche locale, organisation. Automatique seulement si la politique l’autorise.'],
@@ -464,9 +466,132 @@ function agentsView() {
     } catch (e) { err.textContent = e.message; }
   }
   const refreshBtn = h('button', { type: 'button', onclick: load }, 'Actualiser');
+  const autoBtn = h('button', { type: 'button', onclick: () => { location.hash = '#/automatisation'; } }, 'Automatisation');
   addEventListener('resize', draw); later(() => removeEventListener('resize', draw));
   requestAnimationFrame(load);
-  return [userBar(), canvas, strip, info, err, h('div', { class: 'btnrow' }, refreshBtn), list];
+  return [userBar(), canvas, strip, info, err, h('div', { class: 'btnrow' }, refreshBtn, autoBtn), list];
+}
+
+function automationView() {
+  if (!session()) return [loginPanel()];
+  const err = h('p', { class: 'err', role: 'alert' }); const info = h('p', { class: 'note', role: 'status' });
+  const names = new Map(); const openSteps = new Set(); let alive = true; later(() => { alive = false; });
+  const say = (e) => { err.textContent = e ? autoError(e) : ''; };
+  const fmt = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR') : '—');
+  const act = (btn, fn) => async () => { say(); btn.disabled = true; try { await fn(); await reloadAll(); } catch (e) { say(e); } btn.disabled = false; };
+  const btn = (label, fn) => { const b = h('button', { type: 'button', class: 'abtn' }, label); b.onclick = act(b, fn); return b; };
+  const section = (title, load, paint, empty) => {
+    const box = h('div', { class: 'list' }, h('p', { class: 'note' }, 'Chargement…'));
+    const reload = async () => {
+      try { const rows = await load(); if (alive) box.replaceChildren(...(rows.length ? rows.map(paint) : [h('p', { class: 'note' }, empty)])); }
+      catch (e) { if (alive) box.replaceChildren(h('p', { class: 'err' }, autoError(e))); }
+    };
+    return { el: [h('h2', {}, title), box], reload };
+  };
+  const card = (o) => h('div', { class: 'panel auto-item' },
+    h('div', { class: 'row' }, h('span', { class: `dot st-${o.dot}` }), h('b', {}, o.title)),
+    h('p', { class: 'note' }, o.meta), o.sub ? h('p', { class: 'note' }, o.sub) : '',
+    o.text ? h('pre', { class: 'note result' }, o.text) : '', o.fail ? h('p', { class: 'err' }, o.fail) : '', o.extra || '',
+    h('div', { class: 'acts' }, ...(o.actions || [])));
+  const steps = (id) => {
+    const d = h('details', { class: 'steps' }, h('summary', {}, 'Étapes')); const body = h('div', { class: 'list' }); d.append(body);
+    const fill = async () => {
+      try {
+        const rows = await rest('GET', `tasks?select=position,agent_slug,step_kind,status,result&mission_id=eq.${id}&order=position`);
+        body.replaceChildren(...rows.map((t) => h('div', {}, h('div', { class: 'row' }, h('span', { class: `dot st-${STATE[t.status]}` }),
+          `${t.step_kind === 'plan' ? 'Plan' : t.step_kind === 'final' ? 'Réponse finale' : `Étape ${t.position}`} — ${names.get(t.agent_slug) || t.agent_slug} — ${LABELS[STATE[t.status]]}`),
+          t.step_kind === 'work' && t.status === 'done' && t.result?.text ? h('pre', { class: 'note result' }, clip(t.result.text, 800)) : '')));
+      } catch (e) { body.replaceChildren(h('p', { class: 'err' }, autoError(e))); }
+    };
+    d.addEventListener('toggle', () => { if (d.open) { openSteps.add(id); fill(); } else openSteps.delete(id); });
+    if (openSteps.has(id)) { d.open = true; fill(); }
+    return d;
+  };
+  const decide = (kind, id, ok) => (kind === 'mission' ? rpc('agent_mission_decide', { p_mission: id, p_approve: ok }) : rpc('agent_task_decide', { p_task: id, p_approve: ok }));
+  const decisions = (kind, id) => [btn('Approuver', () => decide(kind, id, true)), btn('Rejeter', () => decide(kind, id, false))];
+
+  const missions = section('Missions', () => rest('GET', 'agent_missions?select=id,goal,status,result,error_code,origin,created_at&order=created_at.desc&limit=15'),
+    (m) => card({ dot: STATE[m.status], title: clip(m.goal, 90), meta: `${LABELS[STATE[m.status]]} • ${ago(m.created_at)}${m.origin === 'schedule' ? ' • planifiée' : ''}`,
+      text: m.result, fail: m.error_code ? failLabel(m.error_code) : '', extra: steps(m.id),
+      actions: canDecide(m.status) ? decisions('mission', m.id) : canCancel(m.status) ? [btn('Annuler', () => rpc('agent_cancel', { p_kind: 'mission', p_id: m.id }))] : [] }),
+    'Aucune mission pour l’instant.');
+  const tasks = section('Tâches des agents', () => rest('GET', 'tasks?select=id,agent_slug,status,payload,result,error,origin,created_at&kind=eq.agent&mission_id=is.null&order=created_at.desc&limit=15'),
+    (t) => card({ dot: STATE[t.status], title: clip(t.payload?.prompt, 90), meta: `${names.get(t.agent_slug) || t.agent_slug} • ${LABELS[STATE[t.status]]} • ${ago(t.created_at)}${t.origin === 'schedule' ? ' • planifiée' : ''}`,
+      text: t.result?.text, fail: t.error ? failLabel(t.error, t.status === 'pending') : '',
+      actions: canDecide(t.status) ? decisions('task', t.id) : canCancel(t.status) ? [btn('Annuler', () => rpc('agent_cancel', { p_kind: 'task', p_id: t.id }))] : [] }),
+    'Aucune tâche pour l’instant.');
+  const schedules = section('Planifications', () => rest('GET', 'agent_schedules?select=id,name,agent_slug,prompt,every_minutes,enabled,next_run_at,last_status,failures,run_count&order=created_at.desc'),
+    (s) => card({ dot: s.enabled ? 'terminee' : 'annulee', title: s.name,
+      meta: `${everyLabel(s.every_minutes)} • ${s.agent_slug ? names.get(s.agent_slug) || s.agent_slug : 'Mission automatique'} • ${s.enabled ? `prochaine : ${fmt(s.next_run_at)}` : 'suspendue'} • ${s.run_count} exécution(s)`,
+      sub: `${clip(s.prompt, 160)}${s.last_status && SCHEDULE_STATUS[s.last_status] ? ` — ${SCHEDULE_STATUS[s.last_status]}` : ''}`,
+      fail: !s.enabled && s.failures >= 3 ? 'Suspendue après 3 échecs consécutifs.' : '',
+      actions: [btn('Lancer maintenant', () => rpc('agent_schedule_run_now', { p_id: s.id })),
+        btn(s.enabled ? 'Suspendre' : 'Réactiver', () => rpc('agent_schedule_set', { p_id: s.id, p_enabled: !s.enabled })),
+        btn('Supprimer', async () => { if (confirm('Supprimer cette planification ?')) await rpc('agent_schedule_delete', { p_id: s.id }); })] }),
+    'Aucune planification.');
+
+  const send = (id) => callFunction('connector-run', { id });
+  const actions = section('Actions à valider', () => rest('GET', 'agent_actions?select=id,connector,origin,agent_slug,summary,params,status,error_code,created_at,expires_at&order=created_at.desc&limit=15'),
+    (a) => { const k = actionKey(a); return card({ dot: ACTION_DOT[k], title: `${CONNECTORS[a.connector] || 'Action'} — ${clip(a.summary, 80)}`,
+      meta: `${ACTION_LABEL[k]} • ${a.origin === 'agent' ? `demandée par ${names.get(a.agent_slug) || 'un agent'}` : 'créée par toi'} • ${ago(a.created_at)}`,
+      text: actionPreview(a), fail: a.status === 'failed' ? actionFail(a.error_code) : '',
+      actions: [
+        ...(canApproveAction(a) ? [btn('Approuver et envoyer', async () => { if (await rpc('action_decide', { p_id: a.id, p_approve: true }) === 'approved') await send(a.id); }), btn('Rejeter', () => rpc('action_decide', { p_id: a.id, p_approve: false }))] : []),
+        ...(canSendAction(a) ? [btn('Envoyer maintenant', () => send(a.id))] : []),
+        ...(canCancelAction(a) && !canApproveAction(a) ? [btn('Annuler', () => rpc('action_cancel', { p_id: a.id }))] : []) ] }); },
+    'Aucune action pour l’instant.');
+  const loadInfo = async () => {
+    try { const d = await rpc('agent_automation_info'); if (alive) info.textContent = d.enabled ? `Tâches des 24 h : ${d.used_24h} / ${d.daily_cap} • En attente de validation : ${d.waiting} • Planifications : ${d.schedules} / ${d.max_schedules}` : 'L’automatisation est désactivée pour le moment.'; }
+    catch (e) { if (alive) info.textContent = ''; }
+  };
+  const reloadAll = () => Promise.all([loadInfo(), missions.reload(), tasks.reload(), schedules.reload(), actions.reload()]);
+
+  const agentSel = h('select', { 'aria-label': 'Agent' }); const schedSel = h('select', { 'aria-label': 'Agent de la planification' });
+  const goal = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Objectif à atteindre (ex. : préparer un plan de lancement pour mon produit)…', 'aria-label': 'Objectif de la mission' });
+  const goBtn = h('button', { type: 'button' }, 'Lancer la mission');
+  goBtn.onclick = act(goBtn, async () => { const t = goal.value.trim(); if (t.length < 3) throw new Error('bad_prompt'); await rpc('agent_mission_create', { p_goal: t }); goal.value = ''; });
+  const prompt = h('textarea', { rows: 3, maxlength: 4000, placeholder: 'Tâche à confier à cet agent…', 'aria-label': 'Tâche' });
+  const taskBtn = h('button', { type: 'button' }, 'Confier la tâche');
+  taskBtn.onclick = act(taskBtn, async () => { const t = prompt.value.trim(); if (t.length < 3) throw new Error('bad_prompt'); await rpc('agent_task_create', { p_agent: agentSel.value, p_prompt: t }); prompt.value = ''; });
+  const sName = h('input', { type: 'text', maxlength: 60, placeholder: 'Nom (ex. : Veille quotidienne)', 'aria-label': 'Nom de la planification' });
+  const sPrompt = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Ce que l’agent doit faire à chaque exécution…', 'aria-label': 'Consigne de la planification' });
+  const sEvery = h('select', { 'aria-label': 'Fréquence' }, ...EVERY.map(([v, l]) => h('option', { value: v }, l)));
+  const sStart = h('select', { 'aria-label': 'Première exécution' }, ...START.map(([v, l]) => h('option', { value: v }, l)));
+  const saveBtn = h('button', { type: 'button' }, 'Planifier');
+  saveBtn.onclick = act(saveBtn, async () => {
+    await rpc('agent_schedule_save', { p_name: sName.value.trim(), p_agent: schedSel.value || null, p_prompt: sPrompt.value.trim(), p_every: Number(sEvery.value), p_first_in: Number(sStart.value) });
+    sName.value = ''; sPrompt.value = '';
+  });
+  const aKind = h('select', { 'aria-label': 'Connecteur' }, ...Object.entries(CONNECTORS).map(([v, l]) => h('option', { value: v }, l)));
+  const aTo = h('input', { type: 'email', maxlength: 254, placeholder: 'Destinataire', 'aria-label': 'Destinataire', value: session()?.email || '' });
+  const aSubject = h('input', { type: 'text', maxlength: 150, placeholder: 'Objet', 'aria-label': 'Objet' });
+  const aText = h('textarea', { rows: 4, maxlength: 5000, placeholder: 'Message', 'aria-label': 'Message' });
+  const syncKind = () => { const mail = aKind.value === 'email'; aTo.hidden = !mail; aSubject.hidden = !mail; };
+  aKind.onchange = syncKind; syncKind();
+  const aBtn = h('button', { type: 'button' }, 'Préparer l’action');
+  aBtn.onclick = act(aBtn, async () => {
+    const kind = aKind.value; const params = buildActionParams(kind, kind === 'email' ? { to: aTo.value, subject: aSubject.value, body: aText.value } : { text: aText.value });
+    await rpc('action_create', { p_connector: kind, p_summary: actionSummary(kind, params), p_params: params }); aText.value = ''; aSubject.value = '';
+  });
+  const form = (title, open, ...kids) => h('details', { class: 'panel m-enter', open: open ? '' : false }, h('summary', {}, title), ...kids);
+
+  rest('GET', 'agents?select=slug,name,role,allowed_tools&order=name').then((rows) => {
+    if (!alive) return;
+    rows.forEach((a) => names.set(a.slug, a.name));
+    const ok = rows.filter((a) => (a.allowed_tools || []).includes('gemini'));
+    agentSel.replaceChildren(...ok.map((a) => h('option', { value: a.slug }, `${a.name} — ${a.role}`)));
+    schedSel.replaceChildren(h('option', { value: '' }, 'Mission automatique (l’agent principal planifie)'), ...ok.map((a) => h('option', { value: a.slug }, a.name)));
+  }).catch((e) => { say(e); }).finally(reloadAll);
+  const timer = setInterval(() => { if (!document.hidden && alive) reloadAll(); }, 10000); later(() => clearInterval(timer));
+
+  return [h('p', { class: 'note' }, 'Confie un objectif à l’équipe d’agents ou planifie une tâche récurrente. Chaque résultat attend ta validation. Un agent peut demander un envoi (e-mail, Telegram, Slack) : rien ne part sans ton approbation dans « Actions à valider ».'),
+    info, err,
+    form('Nouvelle mission', true, h('p', { class: 'note' }, 'L’agent principal découpe l’objectif en étapes confiées aux bons agents, puis rédige la réponse finale.'), goal, h('div', { class: 'btnrow' }, goBtn)),
+    form('Tâche pour un agent précis', false, agentSel, prompt, h('div', { class: 'btnrow' }, taskBtn)),
+    form('Planifier une tâche récurrente', false, sName, schedSel, sPrompt, sEvery, sStart, h('div', { class: 'btnrow' }, saveBtn)),
+    form('Préparer un envoi', false, h('p', { class: 'note' }, 'L’action sera ajoutée à « Actions à valider » : tu devras l’approuver avant tout envoi.'), aKind, aTo, aSubject, aText, h('div', { class: 'btnrow' }, aBtn)),
+    ...actions.el, ...missions.el, ...tasks.el, ...schedules.el,
+    h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: () => { say(); reloadAll(); } }, 'Actualiser'))];
 }
 
 const net = { ok: null };
@@ -524,7 +649,7 @@ function homeView() {
     status];
 }
 function plusView() {
-  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
+  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {
