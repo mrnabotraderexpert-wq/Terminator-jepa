@@ -1,0 +1,10 @@
+{
+  "backend": "audiocraft-musicgen-local",
+  "model": "facebook/musicgen-small",
+  "device": "cpu",
+  "default_duration_seconds": 12,
+  "maximum_duration_seconds": 30,
+  "output_format": "wav",
+  "offline_only": true,
+  "paid_services_enabled": false
+}

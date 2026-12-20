@@ -1,0 +1,11 @@
+{
+  "name": "terminator-jepa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test tests/phase10/*.test.mjs tests/worker/*.test.mjs tests/gen-paid/*.test.mjs tests/credits/*.test.mjs tests/agent-tick/*.test.mjs tests/connector-run/*.test.mjs",
+    "test:worker": "node --test tests/worker/*.test.mjs",
+    "deploy": "npx wrangler deploy",
+    "dev": "npx wrangler dev"
+  }
+}

@@ -1,0 +1,20 @@
+:root {
+  --d-instant: 0ms; --d-fast: 120ms; --d-base: 220ms; --d-slow: 420ms; --d-cinematic: 800ms;
+  --e-standard: cubic-bezier(0.2, 0, 0, 1);
+  --e-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --e-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --motion-scale: 1;
+}
+.m-enter  { animation: m-enter calc(var(--d-slow) * var(--motion-scale)) var(--e-emphasized) both; }
+.m-press  { transition: transform calc(var(--d-fast) * var(--motion-scale)) var(--e-standard); }
+.m-press:active { transform: scale(0.96); }
+.m-glow   { transition: box-shadow calc(var(--d-base) * var(--motion-scale)) var(--e-standard); }
+@keyframes m-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+[data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+[data-motion="lite"] .m-glow { box-shadow: none; }
