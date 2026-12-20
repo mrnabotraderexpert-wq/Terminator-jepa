@@ -28,7 +28,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.25.1';
 const MUSIC_RANGE = { min: 5, max: 225, def: 30 };
 const VIDEO_RANGE = { min: 2, max: 6, def: 5 };
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
@@ -760,25 +760,37 @@ const robotView = (view, cls) => {
 };
 function homeView() {
   const status = h('p', { class: 'net', role: 'status' });
-  const paintNet = () => { status.textContent = (net.ok === null ? 'Vérification du système…' : net.ok ? 'Système opérationnel • En ligne' : 'Système injoignable • Hors ligne') + (pending() ? ` — ${pending()} tâche(s) en attente d’envoi` : ''); status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
+  const paintNet = () => { status.textContent = (net.ok === null ? 'Connexion en vérification…' : net.ok ? 'Services disponibles' : 'Connexion indisponible — certaines fonctions sont limitées') + (pending() ? ` · ${pending()} tâche(s) en attente` : ''); status.className = `net ${net.ok ? 'on' : net.ok === false ? 'off' : ''}`; };
   paintNet(); addEventListener('terminator:net', paintNet); addEventListener('terminator:queue', paintNet); later(() => { removeEventListener('terminator:net', paintNet); removeEventListener('terminator:queue', paintNet); });
   const s = session();
-  return [h('div', { class: 'panel bubble m-enter' }, robotView('bust', 'avatar'), h('div', { class: 'bub-txt' }, h('b', {}, 'Bonjour !'), h('p', {}, `Je suis TERMINATOR JEPA.${s ? ` Connecté : ${s.email || 'utilisateur'}.` : ' Connecte-toi pour utiliser les studios.'}`))),
+  const quick = [['image', 'Image', 'image'], ['video', 'Vidéo', 'video'], ['musique', 'Musique', 'musique'], ['voix', 'Voix', 'voix']];
+  return [
+    h('section', { class: 'welcome-card m-enter' },
+      h('div', { class: 'welcome-copy' }, h('span', { class: 'eyebrow' }, 'VOTRE ESPACE CRÉATIF'), h('h2', {}, 'Bonjour !'),
+        h('p', {}, s ? 'Que souhaitez-vous créer aujourd’hui ?' : 'Connectez-vous pour retrouver vos créations et utiliser les studios IA.'),
+        h('a', { class: 'welcome-cta', href: '#/studio' }, 'Découvrir les studios', h('span', {}, '→'))),
+      h('div', { class: 'welcome-symbol', 'aria-hidden': 'true' }, h('span', {}, 'T'))),
     s ? '' : loginPanel(),
-    h('div', { class: 'tiles' }, TILES.map(([to, t, ic], i) => h('a', { class: 'tile m-enter m-press m-glow', href: `#/${to}`, vars: { '--i': i } }, ico(ic), h('span', {}, t)))),
-    status];
+    h('div', { class: 'section-heading' }, h('div', {}, h('h2', {}, 'Accès rapide'), h('p', {}, 'Commencez en un seul geste.')),
+      h('a', { href: '#/studio' }, 'Tout voir')),
+    h('div', { class: 'quick-grid' }, quick.map(([id, title, icon], i) => h('a', { class: `quick-card q-${id} m-enter m-press`, href: `#/${id}`, vars: { '--i': i } }, ico(icon), h('span', {}, title), h('b', {}, 'Ouvrir')))),
+    h('a', { class: 'library-shortcut m-enter', href: '#/fichiers' }, ico('files'), h('span', {}, h('b', {}, 'Ma bibliothèque'), h('small', {}, 'Retrouvez vos créations et vos fichiers')), h('strong', {}, '›')),
+    status
+  ];
 }
 function plusView() {
   const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'credits', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {
-  const L = [['image', 'Studio Image', 'Génère des images à partir d’un texte.'], ['video', 'Studio Vidéo', 'Génère des vidéos à partir d’un texte (génération rapide).'],
-    ['voix', 'Studio Voix', 'Synthèse vocale et profils vocaux avec consentement.'], ['musique', 'Studio Musique', 'Compose de la musique à partir d’une description.'], ['montage', 'Montage', 'Assemble tes images et ton audio en vidéo.']];
-  return [h('div', { class: 'studios' }, L.map(([id, t, d], i) => {
-    return h('a', { class: `scard s-${id} m-enter m-press m-glow`, href: `#/${id}`, vars: { '--i': i } }, ico(id === 'montage' ? 'montage' : id), h('span', { class: 'sc-txt' }, h('b', {}, t), h('small', {}, d)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')); }))];
+  const L = [['image', 'Studio Image', 'Créez des images à partir de vos descriptions.', 'image'], ['video', 'Studio Vidéo', 'Donnez vie à vos idées en vidéo.', 'video'],
+    ['musique', 'Studio Musique', 'Composez une musique selon votre ambiance.', 'musique'], ['voix', 'Studio Voix', 'Transformez votre texte en parole.', 'voix'],
+    ['montage', 'Montage vidéo', 'Assemblez vos images et votre audio.', 'montage']];
+  return [h('p', { class: 'page-intro' }, 'Choisissez un outil. Décrivez simplement votre idée, puis lancez la création.'),
+    h('div', { class: 'studio-list' }, L.map(([id, t, d, icon], i) => h('a', { class: `studio-card m-enter m-press s-${id}`, href: `#/${id}`, vars: { '--i': i } },
+      h('span', { class: 'studio-icon' }, ico(icon)), h('span', { class: 'studio-copy' }, h('b', {}, t), h('small', {}, d)), h('span', { class: 'studio-arrow', 'aria-hidden': 'true' }, '›')))),
+    h('div', { class: 'more-tools' }, h('b', {}, 'Autres outils'), h('p', {}, 'Retrouvez les agents IA, la mémoire, les automatisations et les outils avancés dans « Plus ». '), h('a', { href: '#/plus' }, 'Voir tous les outils →'))];
 }
-
 function drawBars(g, w, hh, items) {
   g.clearRect(0, 0, w, hh); const max = Math.max(...items.map((i) => i[1]), 1); const bw = w / items.length; const cols = ['#8a5cff', '#ffb020', '#3ddc84', '#2b8cff', '#ff4fd8', '#00e5ff'];
   g.font = '10px system-ui, sans-serif'; g.textAlign = 'center';
@@ -882,7 +894,7 @@ function render() {
   main.replaceChildren(h('header', { class: isHome ? 'holo-head home' : 'appbar' }, back, h('h1', { class: 'm-enter' }, s.titre), brainWidget(isHome)), ...view);
   document.title = `${s.titre} — TERMINATOR`;
   $('#nav').replaceChildren(...NAV.map((id) => { const n = getScreen(id);
-    return h('a', { class: 'm-press' + (id === s.id ? ' on' : ''), href: `#/${id}`, 'aria-current': id === s.id ? 'page' : false }, ico({ accueil: 'home', historique: 'history', fichiers: 'files', reglages: 'settings' }[id] || 'plus', 'nav-ico'), n.court || n.titre); }));
+    return h('a', { class: 'm-press' + (id === s.id ? ' on' : ''), href: `#/${id}`, 'aria-current': id === s.id ? 'page' : false }, ico({ accueil: 'home', studio: 'plus', fichiers: 'files', reglages: 'user' }[id] || 'plus', 'nav-ico'), n.court || n.titre); }));
   main.scrollTo?.(0, 0); main.focus({ preventScroll: true });
 }
 addEventListener('hashchange', render);
@@ -902,6 +914,6 @@ const bootStart = performance.now();
 let booted = false;
 const endBoot = () => { if (booted) return; booted = true; cancelAnimationFrame(bootRaf); if (bootBot) bootBot.destroy(); if (brainState() === 'execution') setBrain('repos'); $('#splash')?.remove(); };
 prog(40, session() ? 'Session trouvée…' : 'Interface chargée…');
-pingServer().then((ok) => { if (ok) syncQueue(); prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : Math.max(0, 2200 - (performance.now() - bootStart))); });
+pingServer().then((ok) => { if (ok) syncQueue(); prog(100, ok ? 'Serveur en ligne' : 'Serveur injoignable : fonctions limitées'); setTimeout(endBoot, motion.profile === 'off' ? 0 : Math.max(0, 3000 - (performance.now() - bootStart))); });
 setTimeout(endBoot, 7000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

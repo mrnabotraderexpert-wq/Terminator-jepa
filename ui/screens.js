@@ -5,7 +5,7 @@ export const SCREENS = [
   { id: 'memoire',    titre: 'Mémoire',                 icone: '▤' },
   { id: 'agents',     titre: 'Centre des agents',       icone: '⬡' },
   { id: 'automatisation', court: 'Auto', titre: 'Automatisation', icone: '⟳' },
-  { id: 'studio', court: 'Studio',     titre: 'Studios créatifs',        icone: '✧' },
+  { id: 'studio', court: 'Créer',     titre: 'Créer avec l’IA',        icone: '✧' },
   { id: 'image',      titre: 'Générateur d’images',     icone: '▣' },
   { id: 'video',      titre: 'Générateur vidéo',        icone: '▶' },
   { id: 'voix',       titre: 'Studio vocal',            icone: '♫' },
@@ -15,12 +15,12 @@ export const SCREENS = [
   { id: 'modeles',    titre: 'Administration',     icone: '⬢' },
   { id: 'historique', court: 'Historique', titre: 'Historique',              icone: '↺' },
   { id: 'marketing', court: 'Marketing', titre: 'Agent marketing', icone: '✺' },
-  { id: 'reglages', court: 'Paramètres', titre: 'Paramètres',              icone: '⚙' },
+  { id: 'reglages', court: 'Profil', titre: 'Profil et paramètres',              icone: '⚙' },
   { id: 'tableau',    titre: 'Tableau de bord',         icone: '▥' },
-  { id: 'fichiers', court: 'Fichiers', titre: 'Mes fichiers',   icone: '▤' },
+  { id: 'fichiers', court: 'Bibliothèque', titre: 'Ma bibliothèque',   icone: '▤' },
   { id: 'credits', court: 'Crédits', titre: 'Crédits', icone: '◎' },
   { id: 'gestion', court: 'Gestion', titre: 'Gestion payante', icone: '⚙' },
   { id: 'plus',       titre: 'Toutes les fonctions',    icone: '▦' },
   { id: 'apropos',    titre: 'À propos et limites',     icone: 'ⓘ' },
 ];
-export const NAV = ['accueil', 'historique', 'fichiers', 'reglages'];
+export const NAV = ['accueil', 'studio', 'fichiers', 'reglages'];

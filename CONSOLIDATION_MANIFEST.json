@@ -1,0 +1,1123 @@
+{
+  "base_archive": "Terminator-jepa-v0_25_0-plat.zip",
+  "patch_archives": [
+    "correctif-viz.zip",
+    "correctif-payant-seul.zip"
+  ],
+  "file_count": 183,
+  "viz_files_identical_and_not_duplicated": [
+    "ui/viz/robot.js",
+    "ui/viz/agents.js",
+    "ui/viz/brain.js"
+  ],
+  "paid_files_replaced": [
+    "ui/app.js",
+    "ui/api.js",
+    "supabase/functions/gen-paid/core.ts",
+    "tests/phase10/automation.test.mjs",
+    "tests/gen-paid/core.test.mjs"
+  ],
+  "paid_files_added": [
+    "supabase/migrations/20261220190000_paid_only.sql"
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/apk-debug.yml",
+      "origin": "projet source v0.25.0",
+      "size": 1347,
+      "sha256": "ffef6f17b41ebb5bb00abaa605c3490d4683bc9d5e6d1bcd902c32fa6f7f2bec"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "origin": "projet source v0.25.0",
+      "size": 366,
+      "sha256": "65a618b87fef6a86387091757fa546479c8d8b3ba3c9aaaf0d4e5bddb5e6627b"
+    },
+    {
+      "path": ".gitignore",
+      "origin": "projet source v0.25.0",
+      "size": 94,
+      "sha256": "b4e5dc056ff1be8375a734ef9ebbd8d2d8a20df44c78b45732f9ef7503e07b35"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "origin": "projet source v0.25.0",
+      "size": 15693,
+      "sha256": "b1a2a0213812c0bd4b99174c3604c75c851c6841d4248c768a5f9eb2a93fefb4"
+    },
+    {
+      "path": "CONSOLIDATION_README.txt",
+      "origin": "notice de consolidation",
+      "size": 1052,
+      "sha256": "6f74617812fb7cf2b39a8af405f7fa76ade923cda3573f245a9b68ff11307928"
+    },
+    {
+      "path": "README.md",
+      "origin": "projet source v0.25.0",
+      "size": 2341,
+      "sha256": "5aff0dd0a896fc338b56efda43228c34e8c4467c77d85353f37ef7865449f6b9"
+    },
+    {
+      "path": "SECURITY.md",
+      "origin": "projet source v0.25.0",
+      "size": 822,
+      "sha256": "144e11812034fc60308637e8d4cdbc61960e0d208adb235e6e5cf53202cc849c"
+    },
+    {
+      "path": "VERSION",
+      "origin": "projet source v0.25.0",
+      "size": 7,
+      "sha256": "4b67cac8ce2a6e82a4e11ba210c84b4adfc72db7f4629785f7d3d09d6147795d"
+    },
+    {
+      "path": "android-res/drawable-land-hdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 75002,
+      "sha256": "60fb5c6a5c31efe2b8737f09dace677466060c107524f3c9aea510ee910b05b3"
+    },
+    {
+      "path": "android-res/drawable-land-mdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 37979,
+      "sha256": "cc3cd636366057e32807ba7fa506a4153ec381d785b4475a739cacdf641de0b5"
+    },
+    {
+      "path": "android-res/drawable-land-xhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 151291,
+      "sha256": "6c15cc3ee1d7294157c837e615789829bbb5663bf0007311ada698654f365c58"
+    },
+    {
+      "path": "android-res/drawable-land-xxhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 262349,
+      "sha256": "e4addad284734a2f8265695c07c559d4f5d80e7c446947b423e420d447a46c96"
+    },
+    {
+      "path": "android-res/drawable-land-xxxhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 451413,
+      "sha256": "06a9028df7879a06b318427e98dab2665319140ad68bc0c4f3ee75c25faa666c"
+    },
+    {
+      "path": "android-res/drawable-port-hdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 74204,
+      "sha256": "22fbcc8286026d868fbf5271f261913ba1fa61a9e75020c8194cd36eccc0ba00"
+    },
+    {
+      "path": "android-res/drawable-port-mdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 37883,
+      "sha256": "0d27e1ec3493ac47b8e40d23cd03c53593f57ca0aa4134bceda0ec6fd04b9bb5"
+    },
+    {
+      "path": "android-res/drawable-port-xhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 150586,
+      "sha256": "8e4fe9b19ac27e94521bcbaf0c1d206153f66ee8095cb908ae400ecde1ad25e3"
+    },
+    {
+      "path": "android-res/drawable-port-xxhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 258773,
+      "sha256": "07b6805f4a1db2875ef7f2aa927a2ce66435cd33f393afc919cf0303c887b007"
+    },
+    {
+      "path": "android-res/drawable-port-xxxhdpi/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 443188,
+      "sha256": "e62e5ee8cc6b80c3125b90e0eedc9b7a23261d1c58ebb2ee06f9d43e137f2b6c"
+    },
+    {
+      "path": "android-res/drawable/splash.png",
+      "origin": "projet source v0.25.0",
+      "size": 37979,
+      "sha256": "cc3cd636366057e32807ba7fa506a4153ec381d785b4475a739cacdf641de0b5"
+    },
+    {
+      "path": "android-res/mipmap-anydpi-v26/ic_launcher.xml",
+      "origin": "projet source v0.25.0",
+      "size": 266,
+      "sha256": "d03d20b2e161527e98cc63433fceead6b4f748e3c4952c2af9bcfcf555fbf7c3"
+    },
+    {
+      "path": "android-res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "origin": "projet source v0.25.0",
+      "size": 266,
+      "sha256": "d03d20b2e161527e98cc63433fceead6b4f748e3c4952c2af9bcfcf555fbf7c3"
+    },
+    {
+      "path": "android-res/mipmap-hdpi/ic_launcher.png",
+      "origin": "projet source v0.25.0",
+      "size": 10575,
+      "sha256": "f174e0195b46e36d7ebcb37a205168b4bb1418280f6d7d34264f3bf7e55b1705"
+    },
+    {
+      "path": "android-res/mipmap-hdpi/ic_launcher_foreground.png",
+      "origin": "projet source v0.25.0",
+      "size": 9698,
+      "sha256": "11a1859d85aae802b3a047f660d187e8cbef60b4da084640235d8cacae6c4be4"
+    },
+    {
+      "path": "android-res/mipmap-hdpi/ic_launcher_round.png",
+      "origin": "projet source v0.25.0",
+      "size": 7087,
+      "sha256": "8556c3aba1f09ac8c6ab66028990e94caa5485a0b9ac98536911cf2ad2a1059f"
+    },
+    {
+      "path": "android-res/mipmap-mdpi/ic_launcher.png",
+      "origin": "projet source v0.25.0",
+      "size": 5542,
+      "sha256": "f59b1ab35090e71031b8a6f62065b545f27ddbd51331d39f64958aeb389b4f40"
+    },
+    {
+      "path": "android-res/mipmap-mdpi/ic_launcher_foreground.png",
+      "origin": "projet source v0.25.0",
+      "size": 5184,
+      "sha256": "710c06b1f4b8276a362439bd5735eda63ae73410022ab7213e2cf02c609cfeef"
+    },
+    {
+      "path": "android-res/mipmap-mdpi/ic_launcher_round.png",
+      "origin": "projet source v0.25.0",
+      "size": 4157,
+      "sha256": "2ddd7bd9894c4ce0b0f91666c467a2e131b77f6f3d9ae80b48370b1aeedd17a0"
+    },
+    {
+      "path": "android-res/mipmap-xhdpi/ic_launcher.png",
+      "origin": "projet source v0.25.0",
+      "size": 16554,
+      "sha256": "fd06a3d90e44f61d82f45bf7c161e48e2a3eff4094531363f4a8fcff187dc505"
+    },
+    {
+      "path": "android-res/mipmap-xhdpi/ic_launcher_foreground.png",
+      "origin": "projet source v0.25.0",
+      "size": 15065,
+      "sha256": "a376e1dc577eb742c216e0d14cccdb0b8cb8de745c8de1f1922dc1874f14cd66"
+    },
+    {
+      "path": "android-res/mipmap-xhdpi/ic_launcher_round.png",
+      "origin": "projet source v0.25.0",
+      "size": 10706,
+      "sha256": "63a62fe4071da1d0d1bb842800c73b25f03046748e02f577426a3ac9cda4199c"
+    },
+    {
+      "path": "android-res/mipmap-xxhdpi/ic_launcher.png",
+      "origin": "projet source v0.25.0",
+      "size": 31434,
+      "sha256": "6f0f67b52ae62e2a1ed423a57aae3a68136ee3de4486f8e9e4a2307743edd7a9"
+    },
+    {
+      "path": "android-res/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "origin": "projet source v0.25.0",
+      "size": 28741,
+      "sha256": "dbc96fe77d37d25568e35334a7c4a3b24b88238bbb09489f89b2ff70f087128e"
+    },
+    {
+      "path": "android-res/mipmap-xxhdpi/ic_launcher_round.png",
+      "origin": "projet source v0.25.0",
+      "size": 19145,
+      "sha256": "49efd4ecd9214a90e6400c8f47e5f59cdf0ede65684719b60ab8eef8557fef48"
+    },
+    {
+      "path": "android-res/mipmap-xxxhdpi/ic_launcher.png",
+      "origin": "projet source v0.25.0",
+      "size": 49381,
+      "sha256": "2237c25cb78e8ebad3f223763a9e75df4147aade1bddeb8097f3850f2fd46628"
+    },
+    {
+      "path": "android-res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "origin": "projet source v0.25.0",
+      "size": 45936,
+      "sha256": "dae0593f8de45099effbe07e345420e9f335300ac6711cb1eb912727750cc228"
+    },
+    {
+      "path": "android-res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "origin": "projet source v0.25.0",
+      "size": 28750,
+      "sha256": "3722c533f8f1fa7086e3fcd89082f42a0d6975fbb27d62e430ef745766679fef"
+    },
+    {
+      "path": "android-res/values/ic_launcher_background.xml",
+      "origin": "projet source v0.25.0",
+      "size": 121,
+      "sha256": "27ba2feb5cdb490d019eb6605097b4580c90c52aaf35d4565502124fc250a03a"
+    },
+    {
+      "path": "apk-debug.yml.txt",
+      "origin": "projet source v0.25.0",
+      "size": 1555,
+      "sha256": "4b7648210b3b3cd0f98efea750f53c82e272df2ec1226e3599388f5ec3e50cc2"
+    },
+    {
+      "path": "assets/icon-source.png",
+      "origin": "projet source v0.25.0",
+      "size": 1606543,
+      "sha256": "dd583a2fcaeec5b5c742b11b57bd6fc1e6f5ba6b4323bdee3eecf43490f5d5c5"
+    },
+    {
+      "path": "capacitor.config.json",
+      "origin": "projet source v0.25.0",
+      "size": 124,
+      "sha256": "016e1b755a51f5dbb608609374c5b7abcce94cc871ef6f113c7c660b519b7735"
+    },
+    {
+      "path": "config/music-ai.example.json",
+      "origin": "projet source v0.25.0",
+      "size": 254,
+      "sha256": "5a0c612d69bdbe473a687aef2e238e28d238fec444d01dd99dc3c90e3a5ce822"
+    },
+    {
+      "path": "docs/AUDIT.md",
+      "origin": "projet source v0.25.0",
+      "size": 8164,
+      "sha256": "86d82d52aba3b76fa5f8d981936aa4fcfee7e375b2cf77759894e780032c5b2d"
+    },
+    {
+      "path": "docs/CLOUDFLARE.md",
+      "origin": "projet source v0.25.0",
+      "size": 5892,
+      "sha256": "18ef464bc31348e8cab4e9dc55c632644a36dc12dd28ed3bf7dd84cc6875f003"
+    },
+    {
+      "path": "docs/CONNECTEURS.md",
+      "origin": "projet source v0.25.0",
+      "size": 3893,
+      "sha256": "6ed81c32c6e114a50b31474a568cb0b9af158dbe83416695414ffea2953a8408"
+    },
+    {
+      "path": "docs/CREDITS-MAYA.md",
+      "origin": "projet source v0.25.0",
+      "size": 5066,
+      "sha256": "c15f19ec8c44a4e953acfbc871317a8d6fdfd613767e33d03582dd61f21a02a0"
+    },
+    {
+      "path": "docs/GPU-GRATUIT.md",
+      "origin": "projet source v0.25.0",
+      "size": 6072,
+      "sha256": "2a92182f2512f7c805557f721f8e780c60ae1fc3b256118f81a80e93f5a9538c"
+    },
+    {
+      "path": "docs/GPU-PAYANT.md",
+      "origin": "projet source v0.25.0",
+      "size": 7787,
+      "sha256": "d991a4903cabcfa0a46a381122b27de65517673944e3147caa6058be062153b6"
+    },
+    {
+      "path": "docs/PHASE-08.md",
+      "origin": "projet source v0.25.0",
+      "size": 1130,
+      "sha256": "7115aa127df5beb8aea7ef2170055163f3b430fb5d8723798526268a2d98f557"
+    },
+    {
+      "path": "docs/PHASE-09.md",
+      "origin": "projet source v0.25.0",
+      "size": 1737,
+      "sha256": "416f861c347165db386fdbdffc3902618645aba883f3a67bb6d9195f9f371e05"
+    },
+    {
+      "path": "docs/PHASE-10.md",
+      "origin": "projet source v0.25.0",
+      "size": 3774,
+      "sha256": "7a636750230c5db43e7f7af97f8a97de28247d3196e82b30ef404aa8266c64a8"
+    },
+    {
+      "path": "docs/PRODUCTION.md",
+      "origin": "projet source v0.25.0",
+      "size": 3094,
+      "sha256": "6cdccffebb57a2287f18fb2bc493354f4b38c76f34ee04d38d616879b5c982fe"
+    },
+    {
+      "path": "docs/README-PHASE-08.md",
+      "origin": "projet source v0.25.0",
+      "size": 2207,
+      "sha256": "7c9891c233f187d8c9e53981ebcf9385086e6b6643a20e63673a95134e084f40"
+    },
+    {
+      "path": "docs/README-PHASE-09.md",
+      "origin": "projet source v0.25.0",
+      "size": 172,
+      "sha256": "5cf5d9032feb3d380a67f1d6e7be6a55181d75b0fd95fd5fbb99c5b50e81ad55"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/__init__.py",
+      "origin": "projet source v0.25.0",
+      "size": 23,
+      "sha256": "d041f0e31ca09a09064b27f035f128325432374b87c631ed952145efdb3ad76d"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/__main__.py",
+      "origin": "projet source v0.25.0",
+      "size": 30,
+      "sha256": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/cli.py",
+      "origin": "projet source v0.25.0",
+      "size": 1918,
+      "sha256": "9f2efa5d3308c060fc6b89dce0ea7c631f522dc300cbb021cef6f7225491d03e"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/client.py",
+      "origin": "projet source v0.25.0",
+      "size": 2954,
+      "sha256": "3623d25d28049fce7aabd6491d52364c91ee7421f48829fb7fe4256a245b028e"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/errors.py",
+      "origin": "projet source v0.25.0",
+      "size": 1021,
+      "sha256": "30bf75fc591a7861b1dcc4f5de931c8e36680263a9600aba1bcce50c04bfabd5"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/generators.py",
+      "origin": "projet source v0.25.0",
+      "size": 3382,
+      "sha256": "866ffd3b141b246dfcf97ff08968cc8e47baa65a31d0dab16554005a0e9fd9d3"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/policy.py",
+      "origin": "projet source v0.25.0",
+      "size": 747,
+      "sha256": "b0b7ff79a79a6151343269c0fed745c1a06cdab35e2b760c25ce6586f71c4ef5"
+    },
+    {
+      "path": "gpu-worker/tj_gpu_worker/runner.py",
+      "origin": "projet source v0.25.0",
+      "size": 5575,
+      "sha256": "dcc8b7e186afd9f624b41cd18d1ba0d04b5379fedc1739451cbea8a7ceb80cdf"
+    },
+    {
+      "path": "kaggle/terminator-gpu-worker.ipynb",
+      "origin": "projet source v0.25.0",
+      "size": 10937,
+      "sha256": "42e04fb1cd74113b95e582def4c4cc08d84f91a75b820dc4ec16a58ad79dcb25"
+    },
+    {
+      "path": "package.json",
+      "origin": "projet source v0.25.0",
+      "size": 443,
+      "sha256": "7a6fc9d7e8621d8d4f23b3d32e271233d03198b25d877925babb965e8291ac8b"
+    },
+    {
+      "path": "requirements-phase8.txt",
+      "origin": "projet source v0.25.0",
+      "size": 233,
+      "sha256": "a16c061b6d4aed24cd0211802366adbe4ed0016e7fcf399f75f01d87e19c9613"
+    },
+    {
+      "path": "requirements-phase9.txt",
+      "origin": "projet source v0.25.0",
+      "size": 67,
+      "sha256": "65266ff604b857c7c79bad1227edd6ef4158e3f3783b752988d9b66cb661fc38"
+    },
+    {
+      "path": "scripts/build_notebook.py",
+      "origin": "projet source v0.25.0",
+      "size": 2193,
+      "sha256": "d000f92e84b17fcf359d934b3631c20f3e5a6dcea0e534d68bc49bc5c328ff12"
+    },
+    {
+      "path": "scripts/make_icons.py",
+      "origin": "projet source v0.25.0",
+      "size": 4919,
+      "sha256": "56b562cafa43a0d55a4b9bf0338905eaa3eb9859ce924808af134b41f3fd39e3"
+    },
+    {
+      "path": "scripts/test_all.sh",
+      "origin": "projet source v0.25.0",
+      "size": 957,
+      "sha256": "037037c3ba47dabfbd92aa179cd119d0ed9969e725876fc7d5e864b6b49c52f5"
+    },
+    {
+      "path": "src/terminator/media_studio/__init__.py",
+      "origin": "projet source v0.25.0",
+      "size": 77,
+      "sha256": "87f33a86076345a442345ca84250fe1690576a4d50d84ae18a8bb4bef5138a02"
+    },
+    {
+      "path": "src/terminator/media_studio/cli.py",
+      "origin": "projet source v0.25.0",
+      "size": 1824,
+      "sha256": "48a6a0d1cb12e01a7c1ce429fbfa2dc1d31bdda5a2e27d2772b3df6c379e5d2e"
+    },
+    {
+      "path": "src/terminator/media_studio/editor.py",
+      "origin": "projet source v0.25.0",
+      "size": 2132,
+      "sha256": "943d0444ae842b33c4c8b33e9461018c3341dfc0d45730733b724d04408054c1"
+    },
+    {
+      "path": "src/terminator/media_studio/motion.py",
+      "origin": "projet source v0.25.0",
+      "size": 1798,
+      "sha256": "69bee3734116674e3448aef26079e105131f5c6e32b7080814cb32dfb1d29d15"
+    },
+    {
+      "path": "src/terminator/music_ai/__init__.py",
+      "origin": "projet source v0.25.0",
+      "size": 195,
+      "sha256": "1819f3238394ed7053b6e15e850b271fef4c6bb487ee9c675636755257ae8ca7"
+    },
+    {
+      "path": "src/terminator/music_ai/cli.py",
+      "origin": "projet source v0.25.0",
+      "size": 1251,
+      "sha256": "025f97bd19e86b971b5ac7a803d398f1c51a1d7379bbe5b785db9521e5d011d0"
+    },
+    {
+      "path": "src/terminator/music_ai/engine.py",
+      "origin": "projet source v0.25.0",
+      "size": 2768,
+      "sha256": "a606924374c31bbad4c4403fea56f16e784c4610104710eca081453ae3769f98"
+    },
+    {
+      "path": "src/terminator/music_ai/prompts.py",
+      "origin": "projet source v0.25.0",
+      "size": 1763,
+      "sha256": "51f040eec74ab5609dc16120dd8ea9fac6d2fbbb503858d74de2bef61a12dc65"
+    },
+    {
+      "path": "supabase/functions/agent-run/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 4654,
+      "sha256": "a295f24d3ab9fc4a52d4bbf930fca6d4d7aac656b72abc70d2f8e2f049b46869"
+    },
+    {
+      "path": "supabase/functions/agent-tick/core.ts",
+      "origin": "projet source v0.25.0",
+      "size": 5799,
+      "sha256": "8cdbf60d552184e2eb42a4b3ac944c6e7c9af45a2c5d6472dd8ed344770a6dc0"
+    },
+    {
+      "path": "supabase/functions/agent-tick/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 5683,
+      "sha256": "84b2bfea399d318121d4ca49f62dc507d2f9da976e4f8fc00f11b012072cf4e6"
+    },
+    {
+      "path": "supabase/functions/connector-run/core.ts",
+      "origin": "projet source v0.25.0",
+      "size": 2540,
+      "sha256": "cb84eeb0ea0ada64158a08200a8c9d903cd92e2e5e02f73116483fc1651a649d"
+    },
+    {
+      "path": "supabase/functions/connector-run/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 2578,
+      "sha256": "8a98589ee53e9b7e8496420dfe97f6a7ec550af6b930fc1059ac12f3abb36810"
+    },
+    {
+      "path": "supabase/functions/credits/core.ts",
+      "origin": "projet source v0.25.0",
+      "size": 7844,
+      "sha256": "c7a338f036699f0a698dacff1b5eb4cc53fe94da5d62d6323dfcd99b6fbd1ed6"
+    },
+    {
+      "path": "supabase/functions/credits/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 337,
+      "sha256": "c2357234f4da725034f1f55baeb44c01f957a7b57a2ab9076e545c12f736dca4"
+    },
+    {
+      "path": "supabase/functions/gemini-chat/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 5005,
+      "sha256": "add4764129604d21a046d997a083a718dd32b6004591f14651fbb282fa94a211"
+    },
+    {
+      "path": "supabase/functions/gemini-multimodal/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 4911,
+      "sha256": "64741221b035606af202117c5b46b310c42b54ee81dfd585bf65b7b606703d36"
+    },
+    {
+      "path": "supabase/functions/gen-paid/core.ts",
+      "origin": "correctif payant (version prioritaire)",
+      "size": 9409,
+      "sha256": "732c4374856ed526a4d678b8cac6753cc147b86e10ce85ea3071fa6764819344"
+    },
+    {
+      "path": "supabase/functions/gen-paid/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 314,
+      "sha256": "b410bd90687e10d6ca450a81fb6de8f4422523076364f6c7667afc9c5fa2e2e3"
+    },
+    {
+      "path": "supabase/functions/gen-worker/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 4508,
+      "sha256": "4689608da5c33d5b388135a256610a12e9d6b0124abcfdee705ec9f28af643dc"
+    },
+    {
+      "path": "supabase/functions/hf-image/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 5772,
+      "sha256": "027539277870a11f26d76db779d6d5b79530a1e550a54f8c77f53deab53ed85a"
+    },
+    {
+      "path": "supabase/functions/marketing/index.ts",
+      "origin": "projet source v0.25.0",
+      "size": 5524,
+      "sha256": "56bea33d148f18e9e73ddef8929b3c89d4263bea6777d5d1c6ac9269e92acc24"
+    },
+    {
+      "path": "supabase/migrations/20261220021320_gen_paid_backend_snapshot.sql",
+      "origin": "projet source v0.25.0",
+      "size": 13443,
+      "sha256": "a90b98f2aa8f77ab0a6bf5d5fea93eb73cb2f174717437133a316748a830fe46"
+    },
+    {
+      "path": "supabase/migrations/20261220120000_agent_automation.sql",
+      "origin": "projet source v0.25.0",
+      "size": 29783,
+      "sha256": "f431499243b13f593e69cf998f20874409da6eca15653ab86ce1d60b27bbbc15"
+    },
+    {
+      "path": "supabase/migrations/20261220120100_service_role_read_grants.sql",
+      "origin": "projet source v0.25.0",
+      "size": 163,
+      "sha256": "d97b129634f0c0c4b5036b128c1b046b29658ace7c57a63c3f4ca01c5749dd3a"
+    },
+    {
+      "path": "supabase/migrations/20261220130000_agent_service_role_execute_grants.sql",
+      "origin": "projet source v0.25.0",
+      "size": 322,
+      "sha256": "436d5a026ab74c8fa176b36bd9c35152ebfe3a1eac1e67490e3c10878ce23a02"
+    },
+    {
+      "path": "supabase/migrations/20261220140000_music_long_duration.sql",
+      "origin": "projet source v0.25.0",
+      "size": 5806,
+      "sha256": "0490cc04384f06e1a4b09254b6f531392c7dd3f5ebfa70c7457dbd1d77a922ab"
+    },
+    {
+      "path": "supabase/migrations/20261220145000_knowledge_library.sql",
+      "origin": "projet source v0.25.0",
+      "size": 2503,
+      "sha256": "81b7e83d1aa271e01c94287c41bc5dd746b12d093c7f4e1d41d91fb4c7106dbf"
+    },
+    {
+      "path": "supabase/migrations/20261220150000_agent_actions.sql",
+      "origin": "projet source v0.25.0",
+      "size": 9234,
+      "sha256": "0dd9ddb91b3a2f1b3fdd231b41a1fa54fcd0a4a755b899ac3a0c87f92b4e0eae"
+    },
+    {
+      "path": "supabase/migrations/20261220160000_credits_maya.sql",
+      "origin": "projet source v0.25.0",
+      "size": 18905,
+      "sha256": "469e099b7e528b7514ed2934c2f76bf76d712f2d048f3f785c1a0699ef0064ec"
+    },
+    {
+      "path": "supabase/migrations/20261220170000_admin_console.sql",
+      "origin": "projet source v0.25.0",
+      "size": 8007,
+      "sha256": "77209932ae3911367347d4944c5e3facf7951316c9dfdfdb2561974dcab2bb1b"
+    },
+    {
+      "path": "supabase/migrations/20261220190000_paid_only.sql",
+      "origin": "correctif payant (nouveau fichier)",
+      "size": 3861,
+      "sha256": "99367eae93148769bdf0f8b0e71c0e3cada2e71810dd0bc5aae20ad13b439b90"
+    },
+    {
+      "path": "supabase/migrations/20261220_gen_paid_hardening_and_queue_info.sql",
+      "origin": "projet source v0.25.0",
+      "size": 1617,
+      "sha256": "b931bb3828610e2ad008f3a1b61b46ee13943381d217c9cd0177351760d0765f"
+    },
+    {
+      "path": "tests/agent-tick/core.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 5633,
+      "sha256": "601dba9e45fc02871951c1997ad492d315c74267e5f8c1df49d631fe5398bd02"
+    },
+    {
+      "path": "tests/connector-run/core.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 3306,
+      "sha256": "0b451165844950a431b7871ceb48c810658869dfba59c77b97d6aa5a049c59d9"
+    },
+    {
+      "path": "tests/credits/core.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 11212,
+      "sha256": "49290014550586840132cebc4692b0cd06df00352c0624d4f34f8aa79b5bf05a"
+    },
+    {
+      "path": "tests/gen-paid/core.test.mjs",
+      "origin": "correctif payant (version prioritaire)",
+      "size": 11535,
+      "sha256": "d95b355dcbed374a77c0875033515821d3a14d496323f4e0179a5ef4b07f9de6"
+    },
+    {
+      "path": "tests/gpu/test_notebook.py",
+      "origin": "projet source v0.25.0",
+      "size": 1098,
+      "sha256": "b3fca86fc0ba67108efc2ead19f4ce375d5fbbca4d91ee9e947abf4ef8e70b10"
+    },
+    {
+      "path": "tests/gpu/test_worker.py",
+      "origin": "projet source v0.25.0",
+      "size": 12230,
+      "sha256": "070641877a9b4c2d4c1bba5216c322d8686cc7654cb5585efb495a0b6266f8c4"
+    },
+    {
+      "path": "tests/phase10/actions_browser.py",
+      "origin": "projet source v0.25.0",
+      "size": 5948,
+      "sha256": "f6c78b288006d198da4fd9fa04038478518c3cbcb2cd1b972a65ca844a07c913"
+    },
+    {
+      "path": "tests/phase10/admin.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 5104,
+      "sha256": "2e38aba3aebb527cf509970953c863bf040b8963f8437adb5721491b38d88255"
+    },
+    {
+      "path": "tests/phase10/api.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 2752,
+      "sha256": "21b4e5aecf136ccbfa4308897055444aea818131a5cffb937994a1b143dd6ac3"
+    },
+    {
+      "path": "tests/phase10/automation.test.mjs",
+      "origin": "correctif payant (version prioritaire)",
+      "size": 9523,
+      "sha256": "701c8e0caad9262fd5081d5212e21da26fa4aedb52e1c9c973cd7d58fc858f26"
+    },
+    {
+      "path": "tests/phase10/automation_browser.py",
+      "origin": "projet source v0.25.0",
+      "size": 4887,
+      "sha256": "77eae3a965aa4ce44aa05fc5360509b0dbef30e8adbdee8d8cf3b7e28c8ea3e7"
+    },
+    {
+      "path": "tests/phase10/brain.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 935,
+      "sha256": "1d6c53a67b70abbd0822134f71b92d6febb0f371ba2de56292cf34dab042da3f"
+    },
+    {
+      "path": "tests/phase10/browser_smoke.py",
+      "origin": "projet source v0.25.0",
+      "size": 625,
+      "sha256": "0b70c354f06437036e64512b7af96ff08dd9a44cca5af9f94794fcc676570e0d"
+    },
+    {
+      "path": "tests/phase10/credits.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 6534,
+      "sha256": "4591ca5c620ff27c68b34d1749608943f83be1be6f011dfefb685305ae3c1e0b"
+    },
+    {
+      "path": "tests/phase10/credits_browser.py",
+      "origin": "projet source v0.25.0",
+      "size": 5802,
+      "sha256": "65ee203a8829d66a1b259a2e8924bb4d5f0bb5d0e89af1289d23ddebeb3bf5d0"
+    },
+    {
+      "path": "tests/phase10/gen.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 10107,
+      "sha256": "343836cd6961ad7d5a2070d4d524b34efb14a1dff945e4bf11f932adc4c1e6a1"
+    },
+    {
+      "path": "tests/phase10/gestion_browser.py",
+      "origin": "projet source v0.25.0",
+      "size": 6516,
+      "sha256": "ebf20465a7bb70af9747998cd7069a85ff51a772d082984498553503d47bd20e"
+    },
+    {
+      "path": "tests/phase10/history.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 1223,
+      "sha256": "a45e148bf54db861af5885e255a3e4995e1c3b8429d64c2778f71c4087dcc648"
+    },
+    {
+      "path": "tests/phase10/montage_browser.py",
+      "origin": "projet source v0.25.0",
+      "size": 1653,
+      "sha256": "9d6d3886ec2d4b11e7657f1b408373edcd5558bad49c7ffe28a645e4fd48bff7"
+    },
+    {
+      "path": "tests/phase10/motion.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 4213,
+      "sha256": "1aa43b4a84dc54f56dcf8c5512806ecd2f85b4bb306bccd73964096ab1f3c674"
+    },
+    {
+      "path": "tests/phase10/queue.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 1079,
+      "sha256": "0110b36061d01c6c21caae4b183c4fc1ef80b4728e04e6f661c9d5bb900b1ecb"
+    },
+    {
+      "path": "tests/phase10/ui.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 3366,
+      "sha256": "45abf3cbbc6b190dfdd3214e4c3aa83de6b6d46b57e31537d069b3acd807798b"
+    },
+    {
+      "path": "tests/phase10/voice.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 848,
+      "sha256": "72192e89526eaaa9c9342bf24b25f82e4a7ac80edc2d1fe5586b618213e16d79"
+    },
+    {
+      "path": "tests/phase8/test_music_ai.py",
+      "origin": "projet source v0.25.0",
+      "size": 1464,
+      "sha256": "4b65450489a75d451561d00e47c22ce5d6816cb5f7efd67ac59a9a388a0bbe9c"
+    },
+    {
+      "path": "tests/phase9/test_cli.py",
+      "origin": "projet source v0.25.0",
+      "size": 677,
+      "sha256": "02bbe2e930c3778eef7e5a43c0ed41e534d4540837e1149f2b3296c9bb842148"
+    },
+    {
+      "path": "tests/phase9/test_phase9.py",
+      "origin": "projet source v0.25.0",
+      "size": 1480,
+      "sha256": "dd2afead0763a453c5bce2f250ff32dc8380012e8749209a89fff43856b6e80e"
+    },
+    {
+      "path": "tests/worker/ui-routing.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 2459,
+      "sha256": "0a0b57521f755d1f960cc18dd636be48fd37611809f8e8ffa8cbf4270302afde"
+    },
+    {
+      "path": "tests/worker/worker.test.mjs",
+      "origin": "projet source v0.25.0",
+      "size": 24654,
+      "sha256": "e377b89d7a73b137beb46a514cda4accd45152ac89f6df6d0589f11145782375"
+    },
+    {
+      "path": "ui/admin.js",
+      "origin": "projet source v0.25.0",
+      "size": 3189,
+      "sha256": "8b276de4dd7643d917781d35bf493afa14e9674260aed6a8de6a7bae09a572b1"
+    },
+    {
+      "path": "ui/api.js",
+      "origin": "correctif payant (version prioritaire)",
+      "size": 8176,
+      "sha256": "21a015011e16ccc90c53f35135d01742faa70e85b4cd6696d89b6c6fefc901ab"
+    },
+    {
+      "path": "ui/app.css",
+      "origin": "projet source v0.25.0",
+      "size": 7141,
+      "sha256": "a53d7bf13b5d08b027765a8b57e65cea5916469dbe62b975413488f7b424562e"
+    },
+    {
+      "path": "ui/app.js",
+      "origin": "correctif payant (version prioritaire)",
+      "size": 82897,
+      "sha256": "e137681618c054a1ef4975749a6180a939ae91558a3e2d844d5031cb039b4c5d"
+    },
+    {
+      "path": "ui/automation.js",
+      "origin": "projet source v0.25.0",
+      "size": 5690,
+      "sha256": "d9895f00b276be75a41caa9d5bb6ca26098094a7b469904050c39f72410f20a1"
+    },
+    {
+      "path": "ui/config.js",
+      "origin": "projet source v0.25.0",
+      "size": 283,
+      "sha256": "884e5d0406e958f8ddfae66a4b9321fcdd9d763de313d27976aed0e0d1dac60c"
+    },
+    {
+      "path": "ui/credits.js",
+      "origin": "projet source v0.25.0",
+      "size": 4945,
+      "sha256": "e9f2eeaf0525f9b1748f3d450cc86aa9ef6dca96ec624aef0d20215e81f0c620"
+    },
+    {
+      "path": "ui/gen.js",
+      "origin": "projet source v0.25.0",
+      "size": 5624,
+      "sha256": "8c058f53d870b0602c7bef613454a95e69a79beee9ce2e2537e615d67f1f633b"
+    },
+    {
+      "path": "ui/history.js",
+      "origin": "projet source v0.25.0",
+      "size": 962,
+      "sha256": "b083f39c0a6f29b575a8e3b0e6c94c20b46dd44c11f39711504b0924b5dbeac9"
+    },
+    {
+      "path": "ui/holo.css",
+      "origin": "projet source v0.25.0",
+      "size": 23408,
+      "sha256": "2768142eb35fca02aff9dd8694df9c1361446c225d7dc2d1bc2aa7f56b825fdf"
+    },
+    {
+      "path": "ui/icons/agents.svg",
+      "origin": "projet source v0.25.0",
+      "size": 389,
+      "sha256": "ce66f0e2289e1da65a9ce9110d25f432a6f477a7390b4d67ebe19a8c62cdbe23"
+    },
+    {
+      "path": "ui/icons/apple-touch-icon.png",
+      "origin": "projet source v0.25.0",
+      "size": 40065,
+      "sha256": "f86a520472ed5e42cd859172b4a68bf37db05fb4ab942c57fbc2e81d5c571dd4"
+    },
+    {
+      "path": "ui/icons/chat.svg",
+      "origin": "projet source v0.25.0",
+      "size": 391,
+      "sha256": "03432a7c720aae93bbbb306965d8f0713d7d1f83b0f2b6e8daeb1eab521eb336"
+    },
+    {
+      "path": "ui/icons/files.svg",
+      "origin": "projet source v0.25.0",
+      "size": 369,
+      "sha256": "50f527beadc3f687b73c91dd5582a824d42a78d88444fee9259037a5a35cb394"
+    },
+    {
+      "path": "ui/icons/history.svg",
+      "origin": "projet source v0.25.0",
+      "size": 374,
+      "sha256": "ed4a8cbbf8d7ee2217c700c37d50264fe649adee12468942b2db54a4b8f4acb3"
+    },
+    {
+      "path": "ui/icons/home.svg",
+      "origin": "projet source v0.25.0",
+      "size": 350,
+      "sha256": "b9ffadc773239bdc53413ac077f549bbc20e16cd9a0d103e47c15f1ca23a2d1e"
+    },
+    {
+      "path": "ui/icons/icon-192.png",
+      "origin": "projet source v0.25.0",
+      "size": 49381,
+      "sha256": "2237c25cb78e8ebad3f223763a9e75df4147aade1bddeb8097f3850f2fd46628"
+    },
+    {
+      "path": "ui/icons/icon-512.png",
+      "origin": "projet source v0.25.0",
+      "size": 270189,
+      "sha256": "884b7284ab95c0bf97315813e18ac3a979f7f880da3e344cd551eb33f8bf316a"
+    },
+    {
+      "path": "ui/icons/icon-maskable-512.png",
+      "origin": "projet source v0.25.0",
+      "size": 63864,
+      "sha256": "1b2739a88f8403d90cf2e684f11a333aa59cedd9b0a062209546344ff4ef0e97"
+    },
+    {
+      "path": "ui/icons/image.svg",
+      "origin": "projet source v0.25.0",
+      "size": 434,
+      "sha256": "7c4529082eb3382c7028fea3e143cbf8eab31e713435a46ed05f4b0d83b906d9"
+    },
+    {
+      "path": "ui/icons/montage.svg",
+      "origin": "projet source v0.25.0",
+      "size": 415,
+      "sha256": "d13ae74b377e5716c41a4f3bca7e715b2f7edfebeaf4d2bcc42e45054afebaa4"
+    },
+    {
+      "path": "ui/icons/musique.svg",
+      "origin": "projet source v0.25.0",
+      "size": 408,
+      "sha256": "c315096c8c05f1f0c8b9b097ef0aec299cc9ebdb437f9b44005eca089c0336ca"
+    },
+    {
+      "path": "ui/icons/plus.svg",
+      "origin": "projet source v0.25.0",
+      "size": 520,
+      "sha256": "fecb6f89dc56fe104feb024a3dde4c1769cc5b9f40286b5d8e7536b5426453f4"
+    },
+    {
+      "path": "ui/icons/recherche.svg",
+      "origin": "projet source v0.25.0",
+      "size": 373,
+      "sha256": "ee89223e71d1d5367f4d55e2336a8a61cf7411b85778dc2aebd956f00e0e1cfc"
+    },
+    {
+      "path": "ui/icons/settings.svg",
+      "origin": "projet source v0.25.0",
+      "size": 431,
+      "sha256": "fc8658adcf35acc461d0ea3b5628e3dc3a2358a2c58d97cb8cd7a3850e2d0516"
+    },
+    {
+      "path": "ui/icons/video.svg",
+      "origin": "projet source v0.25.0",
+      "size": 395,
+      "sha256": "cfc40590c313f9a85b7f0c8de5e717657bf14f9ad9f784ca9fdd33c46311c9cc"
+    },
+    {
+      "path": "ui/icons/voix.svg",
+      "origin": "projet source v0.25.0",
+      "size": 408,
+      "sha256": "070d7a368d7ee67ac846ec1390d1f16050c35fafc9d4c121b9acb2b5458a29f3"
+    },
+    {
+      "path": "ui/index.html",
+      "origin": "projet source v0.25.0",
+      "size": 1679,
+      "sha256": "569f86b4ba4fc21e3424e11579d081f5e2f76735edf75dfd9096ceaee28b2c31"
+    },
+    {
+      "path": "ui/manifest.webmanifest",
+      "origin": "projet source v0.25.0",
+      "size": 646,
+      "sha256": "14c02a7e740ac7645a0de44eaa1722e4045aba2bac2e35ed07dee515bc01bd13"
+    },
+    {
+      "path": "ui/montage.js",
+      "origin": "projet source v0.25.0",
+      "size": 2779,
+      "sha256": "e78990b330a5ace8902b6c3c38fa282ce38b2a3525decc008708035fe7ee25f5"
+    },
+    {
+      "path": "ui/motion/governor.js",
+      "origin": "projet source v0.25.0",
+      "size": 989,
+      "sha256": "abfc46c04d3c520c366e6b362e9ca800e90a5458b3e02931e071d57e92e21f02"
+    },
+    {
+      "path": "ui/motion/index.js",
+      "origin": "projet source v0.25.0",
+      "size": 2661,
+      "sha256": "1328f8a409fc030f1b37c9a7b9c84d806a61f61adb0c158edfdbf87ac217935a"
+    },
+    {
+      "path": "ui/motion/motion.css",
+      "origin": "projet source v0.25.0",
+      "size": 1109,
+      "sha256": "b5fbda475aa6a5c057d704a5623d05034e8aabea13be0037d0802584401c80bd"
+    },
+    {
+      "path": "ui/motion/profile.js",
+      "origin": "projet source v0.25.0",
+      "size": 1117,
+      "sha256": "2801580283cb6d8f89a0bab60b3cacd7dfed88ad972b2efed78a5e8fb42db8d1"
+    },
+    {
+      "path": "ui/motion/tokens.json",
+      "origin": "projet source v0.25.0",
+      "size": 610,
+      "sha256": "a65a6012a2a3cb7ee17ec11dd84ac5977e41c21285bc355701659128a536d4bd"
+    },
+    {
+      "path": "ui/queue.js",
+      "origin": "projet source v0.25.0",
+      "size": 1201,
+      "sha256": "ac1541f3c41a9ec4897a5903c3bc5e33e8b06b77c374700631259bc1c698b26c"
+    },
+    {
+      "path": "ui/router.js",
+      "origin": "projet source v0.25.0",
+      "size": 287,
+      "sha256": "1d55f5efe89f4747fd595d54cd49e166ac73bf823f067f8b004dca959be7b8df"
+    },
+    {
+      "path": "ui/screens.js",
+      "origin": "projet source v0.25.0",
+      "size": 1898,
+      "sha256": "fba7db3a8a0d45a84e2d4f39fd02ce46de89d24c499fb2b38cc725e47340f391"
+    },
+    {
+      "path": "ui/sw.js",
+      "origin": "projet source v0.25.0",
+      "size": 1359,
+      "sha256": "2b14a2b250aa81c79f9107545e1e3c2a91ccc32529a1d2d8a44411e7b9b2c84c"
+    },
+    {
+      "path": "ui/viz/agents.js",
+      "origin": "projet source v0.25.0",
+      "size": 1914,
+      "sha256": "ba213452dead69b21e5fe9c9f2c7c61f8dc3cac03f8f7604990c2a871ad82b72"
+    },
+    {
+      "path": "ui/viz/brain.js",
+      "origin": "projet source v0.25.0",
+      "size": 4579,
+      "sha256": "c63e5539f665f91a260f1c7a0937bb77717577251da222ebf7a53185fffc92bb"
+    },
+    {
+      "path": "ui/viz/robot.js",
+      "origin": "projet source v0.25.0",
+      "size": 10443,
+      "sha256": "aa840f8fb492c03759bffb04c7b9ab78a82c67c4afc8bd3ed7f55791a82b6fd5"
+    },
+    {
+      "path": "ui/voice.js",
+      "origin": "projet source v0.25.0",
+      "size": 1967,
+      "sha256": "15a432c7931f60419f080403123b5026b3613eb30b7c911b465a801909269978"
+    },
+    {
+      "path": "worker/src/index.js",
+      "origin": "projet source v0.25.0",
+      "size": 3995,
+      "sha256": "4408a869f2f92c462f69d379070e489441b86f8351978ef8f4f9ca2ebdfb6843"
+    },
+    {
+      "path": "worker/src/lib/auth.js",
+      "origin": "projet source v0.25.0",
+      "size": 997,
+      "sha256": "691713f0594feb8c90058845b26f4de0914525079e895a66d98a220f353c2259"
+    },
+    {
+      "path": "worker/src/lib/http.js",
+      "origin": "projet source v0.25.0",
+      "size": 2503,
+      "sha256": "971fa1e5758aa082afac39c4b7d980e6f687fa8de5c1e78888533d551aec632c"
+    },
+    {
+      "path": "worker/src/lib/limits.js",
+      "origin": "projet source v0.25.0",
+      "size": 2371,
+      "sha256": "9b6546e5e4c2259ccc99368867890da83359e8cf4dbc6a50eebc4f9bbb90b38e"
+    },
+    {
+      "path": "worker/src/lib/log.js",
+      "origin": "projet source v0.25.0",
+      "size": 511,
+      "sha256": "71ec6e3cf7a9e2fc81ab8eb1d3fdf069a5a5a22003363e42d4e1bd769403c2a0"
+    },
+    {
+      "path": "worker/src/lib/services.js",
+      "origin": "projet source v0.25.0",
+      "size": 2793,
+      "sha256": "1c28b1c59af676f36ed0b924b656fdb6e5d3d3c08ad21dd2167ca35c3a9ee75f"
+    },
+    {
+      "path": "worker/src/lib/storage.js",
+      "origin": "projet source v0.25.0",
+      "size": 2932,
+      "sha256": "e345519a2f2489f94b527546423d70517bfd3a7d72aa04811d0fe792bf9768e1"
+    },
+    {
+      "path": "worker/src/routes/ai.js",
+      "origin": "projet source v0.25.0",
+      "size": 7551,
+      "sha256": "b71e77e272e0a27d9d3374bc46eff1787144aae4680eb690f03ab05df0109536"
+    },
+    {
+      "path": "worker/src/routes/ask.js",
+      "origin": "projet source v0.25.0",
+      "size": 3699,
+      "sha256": "18cf976994935ff66905a53943a18ca7c15e060f40c4900d05e40b206ebe0ef9"
+    },
+    {
+      "path": "worker/src/routes/proxy.js",
+      "origin": "projet source v0.25.0",
+      "size": 3660,
+      "sha256": "c5263395ef8c7e2480d75347cd86968fa9a699da55f8c45f75033d577d95d519"
+    },
+    {
+      "path": "wrangler.jsonc",
+      "origin": "projet source v0.25.0",
+      "size": 843,
+      "sha256": "346de3996da91493cc90475bac08e4adb53b53e6c4e9229b44bf3164895e10f3"
+    }
+  ]
+}

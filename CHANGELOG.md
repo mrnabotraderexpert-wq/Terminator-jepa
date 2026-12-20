@@ -1,3 +1,12 @@
+## 0.25.1 — Refonte visuelle TERMINATOR JEPA
+
+- Identité visuelle plus sobre et professionnelle, avec palette nuit violet/bleu.
+- Écran d’accueil simplifié et accès rapide aux studios existants.
+- Navigation inférieure ramenée à quatre rubriques : Accueil, Créer, Bibliothèque et Profil.
+- Nouvel écran de sélection des studios, sans exposer de fonctions non implémentées.
+- Nouveau logo T, icônes Android/PWA et animation de démarrage en CSS, avec respect des préférences de réduction des animations.
+- Cache hors ligne versionné et mis à jour pour les nouveaux fichiers d’interface.
+
 ## 0.25.0
 - **Écran « Gestion payante »** réservé à l'administrateur (`oumarmahamanenabo@gmail.com`) : activer le mode payant, les crédits et MAYA-PAY, régler budgets, limites, coûts et packs, approuver les paiements à vérifier, offrir/retirer des crédits. Droit vérifié dans la base (`app_admins`, `is_admin()`, fonctions `admin_*`) ; migration `admin_console` testée sur la vraie base dans une transaction annulée (compte réel reconnu, tous les autres refusés). **Pas encore appliquée.**
 - Tests : 159 Node + 3 tests Chromium (crédits, gestion).
