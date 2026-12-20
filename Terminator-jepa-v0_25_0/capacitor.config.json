@@ -1,6 +1,0 @@
-{
-  "appId": "com.terminator.jepa",
-  "appName": "TERMINATOR",
-  "webDir": "ui",
-  "server": { "androidScheme": "https" }
-}

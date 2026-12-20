@@ -1,3 +1,0 @@
-# Base : bibliothèque standard Python.
-# Pour une génération réelle, installer séparément une version compatible de PyTorch et AudioCraft.
-# Vérifier la compatibilité matérielle et les licences des poids avant installation.
