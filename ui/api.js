@@ -102,6 +102,11 @@ const RPC_MSG = {
   bad_params: 'Options de création invalides.',
   bad_kind: 'Ce type de création n’est pas pris en charge.',
   long_music_off: 'Les morceaux de plus de 30 secondes ne sont pas disponibles pour le moment. Choisis 30 secondes ou moins.',
+  insufficient_credits: 'Crédits insuffisants pour la génération rapide. Recharge dans l’écran Crédits.',
+  forbidden: 'Accès réservé à l’administrateur.',
+  merchant_required: 'Renseigne un numéro Orange ou Moov avant d’activer les crédits.',
+  user_not_found: 'Aucun compte avec cet e-mail.',
+  bad_amount: 'Montant invalide.',
   not_authenticated: 'Session expirée : reconnecte-toi.',
 };
 export function rpcError(e) {

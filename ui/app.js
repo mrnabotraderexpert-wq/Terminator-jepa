@@ -5,6 +5,8 @@ import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
 import { enqueueGen, cancelGen, watchGen, tracked, queueInfo, describe as describeGen, availability } from './gen.js';
+import { overview as creditOverview, buyPack, checkOrder, watchOrder, describeOrder, safeUrl, payUrl as mayaPayUrl, genCost, plural, REASON_LABEL } from './credits.js';
+import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch } from './admin.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
 import { createRobot } from './viz/robot.js';
 import { drawAgents } from './viz/agents.js';
@@ -26,7 +28,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.25.0';
 const MUSIC_OPTS = [[10, '10 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [225, '3 min 45 s']];
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
 const motion = startMotion({ win: window });
@@ -230,6 +232,112 @@ function mediaView(kind) {
   return [h('div', { class: 'panel promptbox' }, prompt, style, err), out, thumbs, h('div', { class: 'btnrow gorow' }, go)];
 }
 
+function gestionView() {
+  if (!session()) return [loginPanel()];
+  const err = h('p', { class: 'err', role: 'alert' }); const ok = h('p', { class: 'note', role: 'status' }); const out = h('div');
+  const flash = (m) => { ok.textContent = m; err.textContent = ''; };
+  const fail = (e) => { err.textContent = e.message; ok.textContent = ''; };
+  const act = (fn) => async () => { try { await fn(); } catch (e) { fail(e); } };
+  const fld = (label, el) => h('label', { class: 'fld' }, h('small', {}, label), el);
+  const num = (v, min = 0) => h('input', { type: 'number', inputmode: 'numeric', min, value: v });
+  const toggle = (label, on) => { const c = h('input', { type: 'checkbox', checked: on ? '' : false }); return [c, h('label', { class: 'opt' }, c, label)]; };
+  const load = async () => {
+    try {
+      if (!(await isAdmin())) { out.replaceChildren(h('div', { class: 'panel' }, h('b', {}, 'Accès réservé'), h('p', { class: 'note' }, 'Cette page est réservée à l’administrateur.'))); return; }
+      paint(await adminOverview());
+    } catch (e) { fail(e); }
+  };
+  const paint = (o) => {
+    const [pEn, pEnRow] = toggle('Génération rapide payante activée', o.paid.enabled);
+    const pMode = h('select', { 'aria-label': 'Mode' }, [['fallback', 'Secours : payant seulement si aucun GPU gratuit'], ['always', 'Toujours payant (commercial)']].map(([v, l]) => h('option', { value: v, selected: v === o.paid.mode ? '' : false }, l)));
+    const pBud = num(o.paid.daily_budget_cents); const pVid = num(o.paid.user_daily_video); const pMus = num(o.paid.user_daily_music);
+    const saveP = act(async () => {
+      const patch = paidPatch({ enabled: pEn.checked, mode: pMode.value, budget: pBud.value, video: pVid.value, music: pMus.value });
+      if (patch.enabled && !o.paid.enabled && !confirm('Activer la génération payante ? Elle dépense de l’argent réel, dans la limite du budget du jour.')) return;
+      await setPaid(patch); flash('Génération payante enregistrée.'); load();
+    });
+    const paidPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Génération rapide (payante)'), pEnRow, fld('Mode', pMode), fld('Budget par jour (centimes de dollar ; 0 = rien ne part)', pBud),
+      fld('Limite par utilisateur et par jour : vidéos', pVid), fld('Limite par utilisateur et par jour : musiques', pMus),
+      h('p', { class: 'note' }, `Dépense estimée sur 24 h : ${(o.spent_24h_cents / 100).toFixed(2)} $.`), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveP }, 'Enregistrer')));
+
+    const [cEn, cEnRow] = toggle('Crédits et paiement MAYA-PAY activés', o.credits.enabled);
+    const cName = h('input', { type: 'text', maxlength: 40, value: o.credits.merchant_name }); const cOr = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_orange || '' }); const cMo = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_moov || '' });
+    const cVid = num(o.credits.video_credits, 1); const cMus = num(o.credits.music_credits_per_30s, 1);
+    const saveC = act(async () => {
+      await setCredits(creditsPatch({ enabled: cEn.checked, name: cName.value, orange: cOr.value, moov: cMo.value, video: cVid.value, music: cMus.value })); flash('Crédits enregistrés.'); load();
+    });
+    const credPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Crédits et MAYA-PAY'), cEnRow, fld('Nom affiché sur le paiement', cName), fld('Ton numéro Orange Money', cOr), fld('Ton numéro Moov Money', cMo),
+      fld('Coût d’une vidéo (crédits)', cVid), fld('Coût d’une musique, par 30 s (crédits)', cMus),
+      h('p', { class: 'note' }, `Ventes confirmées sur 7 jours : ${o.sales_7d_fcfa} FCFA. Les paiements arrivent sur ces numéros.`), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveC }, 'Enregistrer')));
+
+    const pId = h('input', { type: 'text', maxlength: 40, placeholder: 'identifiant (ex. standard)' }); const pLab = h('input', { type: 'text', maxlength: 60 });
+    const pCr = num('', 1); const pPr = num('', 1); const pSort = num(0); const [pAct, pActRow] = toggle('Pack visible par les clients', true);
+    const fill = (p) => { pId.value = p.id; pLab.value = p.label; pCr.value = p.credits; pPr.value = p.price_fcfa; pSort.value = p.sort; pAct.checked = p.active; };
+    const saveK = act(async () => { await savePack({ id: pId.value, label: pLab.value, credits: pCr.value, price: pPr.value, active: pAct.checked, sort: pSort.value }); flash('Pack enregistré.'); load(); });
+    const packPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Packs de crédits'),
+      ...o.packs.map((p) => h('button', { type: 'button', class: `packrow${p.active ? '' : ' off'}`, onclick: () => fill(p) }, h('span', {}, `${p.label} — ${p.credits} crédits`), h('b', {}, `${p.price_fcfa} FCFA${p.active ? '' : ' (masqué)'}`))),
+      h('p', { class: 'note' }, 'Touche un pack pour le modifier, ou remplis le formulaire pour en créer un.'), fld('Identifiant', pId), fld('Nom', pLab), fld('Crédits', pCr), fld('Prix (FCFA)', pPr), fld('Ordre', pSort), pActRow,
+      h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveK }, 'Enregistrer le pack')));
+
+    const checkPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Paiements à vérifier'),
+      ...(o.to_check.length ? o.to_check.map((c) => h('div', { class: 'row' }, h('span', {}, `${c.email} — ${c.credits} crédits — ${c.amount_fcfa} FCFA`),
+        h('button', { type: 'button', class: 'ghost', onclick: act(async () => { if (!confirm('Contrôle d’abord ton solde Mobile Money : confirmer ce paiement ?')) return; await approveOrder(c.id); flash('Crédits ajoutés.'); load(); }) }, 'Approuver')))
+        : [h('p', { class: 'note' }, 'Aucun paiement en attente de contrôle.')]));
+
+    const gMail = h('input', { type: 'email', autocomplete: 'off' }); const gAmt = num('', -100000); const gNote = h('input', { type: 'text', maxlength: 200 });
+    const saveG = act(async () => { const r = await grantByEmail(gMail.value, gAmt.value, gNote.value); flash(`Nouveau solde : ${r.balance} crédits.`); gAmt.value = ''; });
+    const grantPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Offrir ou retirer des crédits'), fld('E-mail du compte', gMail), fld('Montant (négatif pour retirer)', gAmt), fld('Note', gNote), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveG }, 'Valider')));
+    out.replaceChildren(paidPanel, credPanel, packPanel, checkPanel, grantPanel);
+  };
+  load();
+  return [err, ok, out];
+}
+
+function creditsView() {
+  if (!session()) return [loginPanel()];
+  const err = h('p', { class: 'err', role: 'alert' }); const out = h('div');
+  let pc = new AbortController(); later(() => pc.abort());
+  const load = async () => { try { err.textContent = ''; paint(await creditOverview()); } catch (e) { err.textContent = e.message; } };
+  const orderCard = (ord) => {
+    const msg = h('p', { class: 'note' }, describeOrder({ state: ord.status === 'to_check' || ord.status === 'expired' ? ord.status : 'pending' }).text);
+    const url = safeUrl(ord.url) || mayaPayUrl(ord.maya_id);
+    const verify = h('button', { type: 'button' }, 'Vérifier');
+    const box = h('div', { class: 'panel m-enter' }, h('b', {}, `${plural(ord.credits)} — ${ord.amount_fcfa} FCFA`), msg);
+    if (url) box.append(h('a', { class: 'btnlink', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le paiement MAYA-PAY'));
+    box.append(h('div', { class: 'btnrow' }, verify), h('p', { class: 'note' }, 'Sur Android, MAYA-PAY peut te demander d’utiliser son application pour payer. Ensuite, reviens ici : les crédits arrivent dès que le paiement est confirmé.'));
+    const apply = (r) => { msg.textContent = describeOrder(r).text; if (r.state === 'paid') load(); };
+    verify.onclick = async () => { verify.disabled = true; try { apply(await checkOrder(ord.id)); } catch (e) { msg.textContent = e.message; } verify.disabled = false; };
+    if (ord.status === 'pending') watchOrder(ord.id, { signal: pc.signal, onUpdate: (r) => { if (r.state !== 'paid') msg.textContent = describeOrder(r).text; } }).then((r) => { if (r && r.state === 'paid') apply(r); }).catch((e) => { msg.textContent = e.message; });
+    return box;
+  };
+  const paint = (o) => {
+    pc.abort(); pc = new AbortController();
+    const kids = [h('div', { class: 'panel creditbal m-enter' }, h('small', {}, 'Solde'), h('b', {}, plural(o.balance)))];
+    if (!o.enabled) { kids.push(h('p', { class: 'note' }, 'L’achat de crédits n’est pas encore ouvert.')); out.replaceChildren(...kids); return; }
+    kids.push(h('div', { class: 'panel m-enter' }, h('b', {}, 'Génération rapide'),
+      h('p', { class: 'note' }, `Vidéo : ${plural(o.costs.video)}. Musique : ${plural(o.costs.music_30s)} par tranche de 30 secondes.`),
+      h('p', { class: 'note' }, 'Les GPU gratuits restent gratuits (file d’attente, quotas du jour). Si une création rapide échoue ou est annulée, tes crédits sont remboursés automatiquement.')));
+    if (o.order) kids.push(orderCard({ ...o.order, id: o.order.id }));
+    const packs = h('div', { class: 'packs' }, o.packs.map((p) => {
+      const b = h('button', { type: 'button' }, h('span', {}, `${p.label} — ${plural(p.credits)}`), h('b', {}, `${p.price_fcfa} FCFA`));
+      b.onclick = async () => {
+        err.textContent = ''; packs.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        try { const r = await buyPack(p.id); paint({ ...o, order: { id: r.orderId, status: 'pending', credits: r.credits, amount_fcfa: r.amount, url: r.payUrl } }); }
+        catch (e) { err.textContent = e.message; packs.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+      };
+      return b;
+    }));
+    kids.push(h('div', { class: 'panel m-enter' }, h('h2', {}, 'Recharger'), packs, h('p', { class: 'note' }, 'Paiement par Orange Money ou Moov Money, confirmé automatiquement par SMS.')));
+    kids.push(h('div', { class: 'panel m-enter ledger' }, h('h2', {}, 'Historique'),
+      ...(o.history.length ? o.history.map((l) => h('div', { class: 'row' }, h('span', {}, REASON_LABEL[l.reason] || 'Mouvement'), h('b', { class: l.delta > 0 ? 'plus' : 'minus' }, `${l.delta > 0 ? '+' : '−'}${Math.abs(l.delta)}`), h('small', {}, ago(l.at)))) : [h('p', { class: 'note' }, 'Aucun mouvement pour l’instant.')])));
+    out.replaceChildren(...kids);
+  };
+  load();
+  const adminLink = h('div');
+  isAdmin().then((a) => { if (a) adminLink.replaceChildren(h('a', { class: 'btnlink', href: '#/gestion' }, 'Gestion payante (administrateur)')); }).catch(() => { });
+  return [err, out, adminLink];
+}
+
 function genView(kind) {
   if (!session()) return [loginPanel()];
   const T = kind === 'video'
@@ -239,6 +347,14 @@ function genView(kind) {
   const secs = T.opts ? h('select', { 'aria-label': 'Durée' }, T.opts.map(([v, l]) => h('option', { value: v }, l))) : '';
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
   const avail = h('p', { class: 'note' }, 'Vérification des GPU gratuits…');
+  const wallet = h('p', { class: 'note' }); let walletInfo = null;
+  const showWallet = () => {
+    if (!walletInfo) return;
+    const c = genCost(walletInfo.costs, kind, secs ? secs.value : 0);
+    wallet.replaceChildren(`Solde : ${plural(walletInfo.balance)}.${c ? ` Génération rapide : ${plural(c)} pour cette demande.` : ''} `, h('a', { href: '#/credits' }, 'Recharger'));
+  };
+  if (secs) secs.addEventListener('change', showWallet);
+  creditOverview().then((o) => { if (o && o.enabled) { walletInfo = o; showWallet(); } }).catch(() => { });
   const go = h('button', { type: 'button' }, T.go);
   const ac = new AbortController(); later(() => ac.abort());
   queueInfo().then((i) => { avail.textContent = availability(i, kind); }).catch(() => { avail.textContent = 'Disponibilité des GPU inconnue.'; });
@@ -258,14 +374,14 @@ function genView(kind) {
   tracked(kind).forEach(watch);
   go.onclick = async () => {
     const raw = prompt.value.trim(); if (!raw) return; err.textContent = ''; go.disabled = true;
-    try { const params = secs ? { seconds: Number(secs.value) } : {}; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; }
+    try { const params = secs ? { seconds: Number(secs.value) } : {}; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
     catch (e) {
       if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: secs ? { seconds: Number(secs.value) } : {} }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
       else err.textContent = e.message;
     }
     go.disabled = false;
   };
-  return [h('div', { class: 'panel' }, prompt, secs, h('div', { class: 'btnrow' }, go), err, avail, h('p', { class: 'note' }, T.note)), out];
+  return [h('div', { class: 'panel' }, prompt, secs, h('div', { class: 'btnrow' }, go), err, avail, wallet, h('p', { class: 'note' }, T.note)), out];
 }
 
 const CONSENT = 'Je confirme que cette voix est la mienne, ou que j’ai l’autorisation explicite de son titulaire. Je n’utiliserai jamais une voix pour tromper, usurper une identité ou frauder.';
@@ -417,6 +533,7 @@ const VIEWS = {
   modeles: modelsView,
   marketing: marketingView,
   agents: agentsView, automatisation: automationView, montage: montageView,
+  credits: creditsView, gestion: gestionView,
   accueil: homeView, plus: plusView, studio: studioView, tableau: tableauView, fichiers: filesView,
   securite: () => [h('p', { class: 'lead' }, 'Autonomie supervisée : l’humain décide pour toute action sensible.'),
     ...[['Niveau 1 — faible', 'Analyse, recherche locale, organisation. Automatique seulement si la politique l’autorise.'],
@@ -428,7 +545,7 @@ const VIEWS = {
     const cur = motion.settings.motion || 'auto';
     const opts = [['auto', 'Automatique (recommandé)'], ['off', 'Réduire les animations (aucune)'], ['lite', 'Légères'], ['standard', 'Standard'], ['rich', 'Riches (3D si possible)']];
     const acct = session() ? h('div', { class: 'panel m-enter' }, h('h2', {}, 'Compte'), h('p', {}, session().email || 'utilisateur'), h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'danger', onclick: doSignOut }, 'Se déconnecter'))) : loginPanel();
-    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['securite', 'Centre de sécurité'], ['modeles', 'Administration'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
+    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['credits', 'Crédits'], ['securite', 'Centre de sécurité'], ['modeles', 'Administration'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
     return [acct, h('div', { class: 'panel m-enter' }, h('h2', {}, 'Animations'), chip(),
       ...opts.map(([v, l]) => h('label', { class: 'opt' },
         h('input', { type: 'radio', name: 'mo', value: v, checked: v === cur ? '' : false, onchange: () => motion.setPreference(v) }), l)),
@@ -649,7 +766,7 @@ function homeView() {
     status];
 }
 function plusView() {
-  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
+  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'credits', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {

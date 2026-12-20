@@ -1,3 +1,13 @@
+## 0.25.0
+- **Écran « Gestion payante »** réservé à l'administrateur (`oumarmahamanenabo@gmail.com`) : activer le mode payant, les crédits et MAYA-PAY, régler budgets, limites, coûts et packs, approuver les paiements à vérifier, offrir/retirer des crédits. Droit vérifié dans la base (`app_admins`, `is_admin()`, fonctions `admin_*`) ; migration `admin_console` testée sur la vraie base dans une transaction annulée (compte réel reconnu, tous les autres refusés). **Pas encore appliquée.**
+- Tests : 159 Node + 3 tests Chromium (crédits, gestion).
+
+## 0.24.0
+- **Crédits payés avec MAYA-PAY** (`docs/CREDITS-MAYA.md`), **éteints par défaut** : achat de packs par Orange Money / Moov Money (lien créé côté serveur, confirmation par SMS lue chez MAYA-PAY), solde par utilisateur, historique, écran « Crédits », ligne de solde et coût sur les écrans Vidéo et Musique.
+- Base : migration `credits_maya` (config, packs, portefeuilles, commandes, journal ; `gen_enqueue` débite les demandes payantes ; remboursement automatique unique par déclencheur). Testée sur la vraie base dans une transaction annulée ; **pas encore appliquée**.
+- Nouvelle Edge Function `credits` (`buy`, `check`) ; **pas encore déployée**. Commande « à vérifier » : crédit manuel via `credit_order_approve`.
+- Tests : 152 Node (13 + 10 nouveaux) + `tests/phase10/credits_browser.py`. **Non testé en réel : aucun appel à MAYA-PAY.**
+
 ## 0.23.0
 - **Connecteurs sur validation** (e-mail, Telegram, Slack) : nouvelle section « Actions à valider » dans l'écran Automatisation, avec le contenu exact avant approbation, et formulaire « Préparer un envoi ». Un agent peut demander une action (bloc extrait par `agent-tick`, redéployé en version 2) ; rien ne part sans approbation. Clés uniquement dans les secrets Supabase. Voir `docs/CONNECTEURS.md`.
 - Base : migration `agent_actions` appliquée sur le projet (table en lecture seule pour l'application, fonctions `action_create`, `action_decide`, `action_cancel`, et `action_propose`, `action_claim`, `action_finish` réservées à `service_role`). Testée sur la vraie base dans une transaction annulée.

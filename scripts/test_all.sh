@@ -13,4 +13,6 @@ echo "== Node (GPU payant : fonction gen-paid, Supabase et fal simulés) =="
 node --experimental-strip-types --no-warnings --test tests/gen-paid/*.test.mjs
 echo "== Node (agents : fonction agent-tick) =="
 node --experimental-strip-types --no-warnings --test tests/agent-tick/*.test.mjs
+echo "== Node (crédits : fonction credits, MAYA-PAY simulé) =="
+node --experimental-strip-types --no-warnings --test tests/credits/*.test.mjs
 echo "TOUS LES TESTS AUTOMATIQUES SONT PASSÉS"

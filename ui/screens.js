@@ -18,6 +18,8 @@ export const SCREENS = [
   { id: 'reglages', court: 'Paramètres', titre: 'Paramètres',              icone: '⚙' },
   { id: 'tableau',    titre: 'Tableau de bord',         icone: '▥' },
   { id: 'fichiers', court: 'Fichiers', titre: 'Mes fichiers',   icone: '▤' },
+  { id: 'credits', court: 'Crédits', titre: 'Crédits', icone: '◎' },
+  { id: 'gestion', court: 'Gestion', titre: 'Gestion payante', icone: '⚙' },
   { id: 'plus',       titre: 'Toutes les fonctions',    icone: '▦' },
   { id: 'apropos',    titre: 'À propos et limites',     icone: 'ⓘ' },
 ];
