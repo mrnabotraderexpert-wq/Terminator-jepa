@@ -16,6 +16,9 @@ jobs:
       - run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
       - run: npx cap add android
       - run: npx cap sync android
+      - run: cp -r android-res/. android/app/src/main/res/
+      - run: cmp android-res/mipmap-xxxhdpi/ic_launcher.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png && test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+      - run: grep -q RECORD_AUDIO android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application#' android/app/src/main/AndroidManifest.xml
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
