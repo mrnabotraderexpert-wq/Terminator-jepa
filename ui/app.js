@@ -4,9 +4,9 @@ import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
-import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen } from './gen.js';
+import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen, studioInfo, buildParams, uploadRef, removeRef, checkRefFile } from './gen.js';
 import { overview as creditOverview, buyPack, checkOrder, watchOrder, describeOrder, safeUrl, payUrl as mayaPayUrl, genCost, plural, REASON_LABEL } from './credits.js';
-import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch } from './admin.js';
+import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch, adminCatalog, setModelActive, savePrice, renameModel, pricingPatch, savePricingConfig } from './admin.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
 import { createRobot } from './viz/robot.js';
 import { drawAgents } from './viz/agents.js';
@@ -84,6 +84,19 @@ async function shrinkImage(f) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   const out = c.toDataURL('image/jpeg', 0.85);
   return { data: out.split(',')[1], mime: 'image/jpeg' };
+}
+async function shrinkToBlob(f, maxSide = 1280) {
+  const src = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Lecture du fichier impossible.')); r.readAsDataURL(f); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image illisible.')); i.src = src; });
+  const draw = (side) => {
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  };
+  const blob = await new Promise((res) => draw(maxSide).toBlob(res, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('Image illisible.');
+  return { blob, thumb: draw(160).toDataURL('image/jpeg', 0.7) };
 }
 const TR_LANGS = [['en', 'Anglais'], ['fr', 'Français'], ['ar', 'Arabe'], ['es', 'Espagnol'], ['pt', 'Portugais'], ['de', 'Allemand'], ['it', 'Italien'], ['ru', 'Russe'], ['zh', 'Chinois'], ['ja', 'Japonais'], ['sw', 'Swahili'], ['ha', 'Haoussa'], ['wo', 'Wolof'], ['ff', 'Peul']];
 function loginPanel() {
@@ -245,10 +258,10 @@ function gestionView() {
   const load = async () => {
     try {
       if (!(await isAdmin())) { out.replaceChildren(h('div', { class: 'panel' }, h('b', {}, 'Accès réservé'), h('p', { class: 'note' }, 'Cette page est réservée à l’administrateur.'))); return; }
-      paint(await adminOverview());
+      paint(await adminOverview(), await adminCatalog());
     } catch (e) { fail(e); }
   };
-  const paint = (o) => {
+  const paint = (o, cat) => {
     const [pEn, pEnRow] = toggle('Génération rapide payante activée', o.paid.enabled);
     const pMode = h('select', { 'aria-label': 'Mode' }, [['always', 'Toujours payant']].map(([v, l]) => h('option', { value: v, selected: v === o.paid.mode ? '' : false }, l)));
     const pBud = num(o.paid.daily_budget_cents); const pVid = num(o.paid.user_daily_video); const pMus = num(o.paid.user_daily_music);
@@ -288,7 +301,33 @@ function gestionView() {
     const gMail = h('input', { type: 'email', autocomplete: 'off' }); const gAmt = num('', -100000); const gNote = h('input', { type: 'text', maxlength: 200 });
     const saveG = act(async () => { const r = await grantByEmail(gMail.value, gAmt.value, gNote.value); flash(`Nouveau solde : ${r.balance} crédits.`); gAmt.value = ''; });
     const grantPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Offrir ou retirer des crédits'), fld('E-mail du compte', gMail), fld('Montant (négatif pour retirer)', gAmt), fld('Note', gNote), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveG }, 'Valider')));
-    out.replaceChildren(paidPanel, credPanel, packPanel, checkPanel, grantPanel);
+    const cfg = cat.config || {};
+    const dec = (v) => h('input', { type: 'text', inputmode: 'decimal', value: v ?? '' });
+    const cUsd = dec(cfg.usd_to_fcfa); const cCred = dec(cfg.fcfa_per_credit); const cMar = dec(cfg.margin_pct); const cMin = dec(cfg.min_margin_pct);
+    const saveCfg = act(async () => { await savePricingConfig(pricingPatch({ usd: cUsd.value, credit: cCred.value, margin: cMar.value, minMargin: cMin.value })); flash('Règles de prix enregistrées.'); load(); });
+    const unitTxt = { per_second: 'par seconde', per_video: 'par vidéo', per_image: 'par image', per_1000_chars: 'par 1 000 caractères', per_request: 'par requête' };
+    const modelRows = (cat.models || []).map((m) => {
+      const st = (cat.stats_7d || []).find((x) => x.model_id === m.id);
+      const [mAct, mActRow] = toggle('Modèle actif', m.active);
+      const nIn = h('input', { type: 'text', maxlength: 40, value: m.public_name || '' });
+      const pIn = h('input', { type: 'text', inputmode: 'decimal', value: m.price_usd ?? '' }); const sIn = h('input', { type: 'url', placeholder: 'Lien de la page du tarif', value: m.source_url || '' });
+      const saveM = act(async () => {
+        if (mAct.checked !== m.active) await setModelActive(m.id, mAct.checked);
+        if (nIn.value.trim() !== (m.public_name || '')) await renameModel(m.id, nIn.value);
+        if (String(pIn.value).trim() !== String(m.price_usd ?? '')) await savePrice({ model: m.id, price: pIn.value, source: sIn.value });
+        flash('Modèle enregistré.'); load();
+      });
+      return h('div', { class: 'row' }, h('b', {}, m.label), h('small', {}, `${m.id} — studio ${m.studio} — tarif ${unitTxt[m.unit] || m.unit}`), mActRow, fld('Nom affiché aux utilisateurs', nIn), fld('Tarif du fournisseur (dollars)', pIn), fld('Source du tarif', sIn),
+        h('small', {}, m.checked_at ? `Tarif vérifié le ${String(m.checked_at).slice(0, 10)}.` : 'Tarif non renseigné.'),
+        h('small', {}, st ? `7 jours : ${st.jobs} création(s), coût ${st.cost_usd ?? '—'} $, revenus ${st.revenue_fcfa ?? '—'} FCFA, marge ${st.margin_fcfa ?? '—'} FCFA.` : '7 jours : aucune création.'),
+        h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveM }, 'Enregistrer')));
+    });
+    const catPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Modèles et tarifs'),
+      h('p', { class: 'note' }, 'Vérifie chaque tarif sur la page du fournisseur avant de le modifier. Tant que les trois premières règles de prix ne sont pas remplies, les coûts en crédits fixés plus haut restent utilisés.'),
+      ...modelRows, h('h3', {}, 'Règles de prix'), fld('1 dollar = … FCFA', cUsd), fld('1 crédit = … FCFA (valeur de vente)', cCred), fld('Marge visée (%)', cMar), fld('Marge minimale (%)', cMin),
+      h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveCfg }, 'Enregistrer les règles')));
+
+    out.replaceChildren(paidPanel, credPanel, catPanel, packPanel, checkPanel, grantPanel);
   };
   load();
   return [err, ok, out];
@@ -311,7 +350,7 @@ function creditsView() {
     if (ord.status === 'pending') watchOrder(ord.id, { signal: pc.signal, onUpdate: (r) => { if (r.state !== 'paid') msg.textContent = describeOrder(r).text; } }).then((r) => { if (r && r.state === 'paid') apply(r); }).catch((e) => { msg.textContent = e.message; });
     return box;
   };
-  const paint = (o) => {
+  const paint = (o, cat) => {
     pc.abort(); pc = new AbortController();
     const kids = [h('div', { class: 'panel creditbal m-enter' }, h('small', {}, 'Solde'), h('b', {}, plural(o.balance)))];
     if (!o.enabled) { kids.push(h('p', { class: 'note' }, 'L’achat de crédits n’est pas encore ouvert.')); out.replaceChildren(...kids); return; }
@@ -347,12 +386,50 @@ function genView(kind) {
   const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
   const secs = h('input', { type: 'number', inputmode: 'numeric', min: T.dur.min, max: T.dur.max, step: 1, value: T.dur.def, 'aria-label': `Durée en secondes (${T.dur.min} à ${T.dur.max})` });
   const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs);
+  const modelLine = h('p', { class: 'note' });
+  const fmt = h('select', { 'aria-label': 'Format de la vidéo' }, ...[['16:9', 'Horizontal 16:9 (YouTube, Facebook)'], ['9:16', 'Vertical 9:16 (TikTok, Reels)'], ['1:1', 'Carré 1:1'], ['auto', 'Comme l’image de départ']].map(([v, t]) => h('option', { value: v, ...(v === 'auto' ? { hidden: '', disabled: '' } : {}) }, t)));
+  const instr = h('input', { type: 'checkbox', checked: '' }); const lyr = h('textarea', { rows: 4, maxlength: 1000, placeholder: 'Paroles (facultatif). Structure possible : [Verse], [Chorus]…', 'aria-label': 'Paroles' }); lyr.hidden = true;
+  instr.addEventListener('change', () => { lyr.hidden = instr.checked; });
+  let refPath = ''; let refBusy = false; let refUrl = '';
+  const refInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: '', 'aria-hidden': 'true' });
+  const refAdd = h('button', { type: 'button', class: 'ghost', 'aria-label': 'Ajouter une image de départ' }, '+ Image de départ');
+  const refSwap = h('button', { type: 'button', class: 'ghost' }, 'Remplacer'); const refDel = h('button', { type: 'button', class: 'ghost' }, 'Supprimer');
+  const refThumb = h('img', { alt: 'Image de départ choisie', class: 'refthumb' }); const refMsg = h('p', { class: 'note', role: 'status' });
+  const refBox = h('div', { class: 'btnrow' }, refAdd, refThumb, refSwap, refDel);
+  const autoOpt = Array.from(fmt.options).find((o) => o.value === 'auto');
+  const syncRef = () => {
+    const has = !!refPath;
+    refAdd.hidden = has || refBusy; refThumb.hidden = !has; refSwap.hidden = !has; refDel.hidden = !has; refAdd.disabled = refBusy; refSwap.disabled = refBusy; refDel.disabled = refBusy;
+    autoOpt.hidden = !has; autoOpt.disabled = !has;
+    if (has && fmt.dataset.auto !== '1') { fmt.value = 'auto'; fmt.dataset.auto = '1'; }
+    if (!has) { if (fmt.value === 'auto') fmt.value = '16:9'; delete fmt.dataset.auto; }
+    if (refUrl) { refThumb.src = refUrl; }
+  };
+  const clearRef = async (removeFile) => { const old = refPath; refPath = ''; if (refUrl) { refUrl = ''; refThumb.removeAttribute('src'); } refMsg.textContent = ''; syncRef(); if (removeFile && old) await removeRef(old); loadInfo(); };
+  const pickRef = async () => {
+    const f = refInput.files && refInput.files[0]; refInput.value = ''; if (!f) return;
+    err.textContent = ''; const bad = checkRefFile(f); if (bad) { err.textContent = bad; return; }
+    refBusy = true; syncRef(); refMsg.textContent = 'Envoi de l’image…';
+    try {
+      const { blob, thumb } = await shrinkToBlob(f); const file = new File([blob], 'ref.jpg', { type: 'image/jpeg' });
+      const path = await uploadRef(file); const old = refPath;
+      refPath = path; refUrl = thumb; refMsg.textContent = 'Image prête.'; if (old) await removeRef(old);
+    } catch (e) { err.textContent = e instanceof TypeError ? 'Pas de connexion : l’image n’a pas pu être envoyée.' : e.message; refMsg.textContent = ''; }
+    refBusy = false; syncRef(); loadInfo();
+  };
+  refInput.addEventListener('change', pickRef);
+  refAdd.onclick = () => refInput.click(); refSwap.onclick = () => refInput.click(); refDel.onclick = () => clearRef(true);
+  const extra = kind === 'video' ? [h('label', { class: 'note' }, 'Format :', fmt), refInput, refBox, refMsg] : [h('label', { class: 'opt' }, instr, 'Instrumental (sans paroles)'), lyr];
   const readSecs = () => { const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
   const wallet = h('p', { class: 'note' }); let walletInfo = null;
+  let info = null; let infoSeq = 0;
+  const showInfo = () => { modelLine.textContent = info && info.available ? `Modèle : ${info.name}${info.credits ? ` — ${plural(info.credits)} pour cette demande` : ''}.` : ''; };
+  const loadInfo = async () => { const n = ++infoSeq; try { const r = await studioInfo(kind, readSecs(), !!refPath); if (n === infoSeq) { info = r; showInfo(); showWallet(); } } catch { /* l'affichage du prix est facultatif : la demande reste vérifiée par le serveur */ } };
+  secs.addEventListener('change', loadInfo); loadInfo();
   const showWallet = () => {
     if (!walletInfo) return;
-    const c = genCost(walletInfo.costs, kind, readSecs() || 0);
+    const c = info && info.available && info.credits ? info.credits : genCost(walletInfo.costs, kind, readSecs() || 0);
     wallet.replaceChildren(`Solde : ${plural(walletInfo.balance)}.${c ? ` Génération rapide : ${plural(c)} pour cette demande.` : ''} `, h('a', { href: '#/credits' }, 'Recharger'));
   };
   secs.addEventListener('input', showWallet);
@@ -377,14 +454,15 @@ function genView(kind) {
     const raw = prompt.value.trim(); if (!raw) return; err.textContent = '';
     const sec = readSecs(); if (sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
     go.disabled = true;
-    try { const params = { seconds: sec }; const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
+    try { const params = buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: fmt.value, imagePath: refPath }); const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (refPath) { refPath = ''; clearRef(false); } if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
     catch (e) {
-      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: { seconds: sec } }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
+      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: fmt.value, imagePath: refPath }) }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
       else err.textContent = e.message;
     }
     go.disabled = false;
   };
-  return [h('div', { class: 'panel' }, prompt, durLabel, h('div', { class: 'btnrow' }, go), err, wallet, h('p', { class: 'note' }, T.note)), out];
+  if (kind === 'video') syncRef();
+  return [h('div', { class: 'panel' }, prompt, ...extra, durLabel, modelLine, h('div', { class: 'btnrow' }, go), err, wallet, h('p', { class: 'note' }, T.note)), out];
 }
 
 const CONSENT = 'Je confirme que cette voix est la mienne, ou que j’ai l’autorisation explicite de son titulaire. Je n’utiliserai jamais une voix pour tromper, usurper une identité ou frauder.';

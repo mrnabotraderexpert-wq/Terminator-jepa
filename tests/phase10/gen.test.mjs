@@ -76,19 +76,19 @@ test('suivi : coupure réseau tolérée (attente croissante), échec final signa
 
 test('textes : file, progression, expiration, disponibilité des GPU', () => {
   assert.match(gen.describe({ status: 'queued', position: 3, attempts: 0 }).text, /n° 3/);
-  assert.match(gen.describe({ status: 'queued', position: 1, attempts: 1, detail: 'Quota gratuit du GPU épuisé : reprise automatique plus tard' }).text, /reprise automatique/);
+  assert.match(gen.describe({ status: 'queued', position: 1, attempts: 1 }).text, /file d’attente/);
   assert.equal(gen.describe({ status: 'running', progress: 55 }).pct, 55);
-  assert.match(gen.describe({ status: 'expired' }).text, /24 h/);
+  assert.match(gen.describe({ status: 'expired' }).text, /expiré/);
   assert.equal(gen.describe({ status: 'done' }).final, true); assert.equal(gen.describe({ status: 'running' }).final, false);
-  assert.match(gen.availability({ video_online: 0, music_online: 1, queued: 2 }, 'video'), /Aucun GPU gratuit connecté/);
-  assert.match(gen.availability({ video_online: 0, music_online: 1, queued: 2 }, 'music'), /1 GPU gratuit connecté/);
+  assert.match(gen.availability({ paid_active: true }, 'video'), /avec crédits/);
+  assert.match(gen.availability({ paid_active: false }, 'music'), /indisponible/);
   const all = ['queued', 'running', 'done', 'failed', 'expired', 'cancelled', 'offline'].map((s) => gen.describe({ status: s, position: 1, attempts: 0 }).text).join(' ');
-  assert.ok(!/kaggle|colab|supabase|postgres|worker|gpu externe|jeton|token/i.test(all.replace(/GPU gratuit/g, '')));
+  assert.ok(!/kaggle|colab|gpu gratuit|gpu externe|jeton|token/i.test(all));
 });
 
 const lastFn = () => calls.filter((c) => c.url.includes('/functions/v1/gen-paid')).at(-1);
 
-test('GPU payant : demande marquée paid → envoi immédiat à gen-paid avec le jeton utilisateur', async () => {
+test('Génération payante : demande marquée paid → envoi immédiat à gen-paid avec le jeton utilisateur', async () => {
   mem.delete('terminator.genjobs'); calls.length = 0;
   script = [{ body: { id: ID, position: 1, daily_left: 2, paid: true } }, { body: { ok: true } }];
   const d = await gen.enqueueGen('video', 'un chameau', {});
@@ -99,18 +99,15 @@ test('GPU payant : demande marquée paid → envoi immédiat à gen-paid avec le
   assert.equal(gen.tracked()[0].paid, true);
 });
 
-test('GPU payant : demande gratuite → aucun appel à gen-paid ; panne de gen-paid → la demande n’est pas perdue', async () => {
+test('Génération payante : toute nouvelle demande est routée vers gen-paid ; panne temporaire conservée au suivi', async () => {
   mem.delete('terminator.genjobs'); calls.length = 0;
-  script = [{ body: { id: ID, position: 1, daily_left: 2, paid: false } }];
-  await gen.enqueueGen('music', 'une mélodie douce', {});
-  assert.equal(lastFn(), undefined); assert.equal(gen.tracked()[0].paid, false);
-  mem.delete('terminator.genjobs');
   script = [{ body: { id: ID, position: 1, daily_left: 2, paid: true } }, { status: 500, body: { error: 'boom' } }];
   const d = await gen.enqueueGen('video', 'un chameau', {});
-  assert.equal(d.id, ID); assert.equal(gen.tracked().length, 1);
+  assert.equal(d.paid, true); assert.equal(gen.tracked()[0].paid, true);
+  assert.ok(lastFn().url.endsWith('/functions/v1/gen-paid'));
 });
 
-test('GPU payant : le suivi vérifie le résultat toutes les 10 s et réenvoie une demande restée en file', async () => {
+test('Génération payante : le suivi vérifie le résultat toutes les 10 s et réenvoie une demande restée en file', async () => {
   mem.delete('terminator.genjobs'); gen.track({ id: ID, kind: 'video', prompt: 'x', paid: true });
   let t = 0; const acts = [];
   script = [
@@ -126,7 +123,7 @@ test('GPU payant : le suivi vérifie le résultat toutes les 10 s et réenvoie u
   assert.equal(job.status, 'done'); assert.deepEqual(acts, ['submit', 'check', 'check']);
 });
 
-test('GPU payant : annulation → aussi demandée au service payant ; textes sans coût ni fournisseur', async () => {
+test('Génération payante : annulation → aussi demandée au service payant ; textes sans coût ni fournisseur', async () => {
   mem.delete('terminator.genjobs'); gen.track({ id: ID, kind: 'video', prompt: 'x', paid: true }); calls.length = 0;
   script = [{ body: { ok: true } }, { body: { ok: true } }];
   await gen.cancelGen(ID);
@@ -134,10 +131,47 @@ test('GPU payant : annulation → aussi demandée au service payant ; textes san
   const run = gen.describe({ status: 'running', backend: 'paid', progress: 0 });
   assert.equal(run.pct, null); assert.match(run.text, /rapide/);
   assert.match(gen.describe({ status: 'queued', backend: 'paid', attempts: 0 }).text, /Préparation/);
-  assert.match(gen.availability({ video_online: 0, music_online: 0, queued: 0, paid_active: true, paid_mode: 'fallback' }, 'video'), /rapide activée/);
-  assert.match(gen.availability({ video_online: 2, music_online: 0, queued: 0, paid_active: true, paid_mode: 'fallback' }, 'video'), /2 GPU gratuits connectés/);
-  assert.match(gen.availability({ video_online: 2, music_online: 0, queued: 0, paid_active: true, paid_mode: 'always' }, 'video'), /rapide activée/);
-  assert.match(gen.availability({ video_online: 0, music_online: 0, queued: 0, paid_active: false, paid_mode: null }, 'video'), /Aucun GPU gratuit/);
+  assert.match(gen.availability({ paid_active: true, paid_mode: 'always' }, 'video'), /avec crédits/);
+  assert.match(gen.availability({ paid_active: false, paid_mode: null }, 'video'), /indisponible/);
   const all = [run.text, gen.availability({ paid_active: true, paid_mode: 'always' }, 'music')].join(' ');
-  assert.ok(!/\bfal\b|\bwan\b|ace-step|dollar|\$|\bcents?\b|prix|€|fcfa|kaggle|supabase|budget/i.test(all));
+  assert.ok(!/\bfal\b|\bwan\b|ace-step|dollar|\$|\bcents?\b|prix|€|fcfa|kaggle|colab|gpu gratuit|budget/i.test(all));
+});
+
+test('phase 2 : paramètres du formulaire limités à ce que le modèle prend en charge', async () => {
+  const g = await import('../../ui/gen.js');
+  assert.deepEqual(g.buildParams('music', { seconds: 30 }), { seconds: 30, instrumental: true });
+  assert.deepEqual(g.buildParams('music', { seconds: 30, lyrics: '  La la  ', instrumental: false }), { seconds: 30, lyrics: 'La la' });
+  assert.deepEqual(g.buildParams('music', { seconds: 30, lyrics: 'ignorées', instrumental: true }), { seconds: 30, instrumental: true });
+  assert.deepEqual(g.buildParams('music', { seconds: 30, lyrics: '   ', instrumental: false }), { seconds: 30, instrumental: true });
+  assert.equal(g.buildParams('music', { seconds: 30, lyrics: 'x'.repeat(5000), instrumental: false }).lyrics.length, 1000);
+  assert.deepEqual(g.buildParams('video', { seconds: 4, format: '9:16' }), { seconds: 4, aspect_ratio: '9:16' });
+  assert.deepEqual(g.buildParams('video', { seconds: 4, format: 'bidon' }), { seconds: 4 });
+  assert.ok(!('lyrics' in g.buildParams('video', { seconds: 4, lyrics: 'x', instrumental: false })));
+});
+
+test('phase 3 : image de départ — paramètres, contrôle du fichier, envoi dans son dossier', async () => {
+  const P = 'u1/ref/33333333-3333-4333-8333-333333333333.jpg';
+  assert.deepEqual(gen.buildParams('video', { seconds: 4, format: 'auto', imagePath: P }), { seconds: 4, aspect_ratio: 'auto', image_path: P });
+  assert.deepEqual(gen.buildParams('video', { seconds: 4, format: 'auto' }), { seconds: 4 });
+  assert.deepEqual(gen.buildParams('video', { seconds: 4, format: '1:1', imagePath: P }), { seconds: 4, aspect_ratio: '1:1', image_path: P });
+  assert.ok(!('image_path' in gen.buildParams('music', { seconds: 30, imagePath: P })));
+  assert.equal(gen.checkRefFile({ type: 'image/jpeg', size: 1000 }), null);
+  assert.match(gen.checkRefFile({ type: 'application/pdf', size: 1000 }), /Format/);
+  assert.match(gen.checkRefFile({ type: 'image/png', size: 11 * 1024 * 1024 }), /lourde/);
+  assert.match(gen.checkRefFile({ type: 'image/png', size: 0 }), /vide/);
+  assert.match(gen.checkRefFile(null), /Aucune/);
+  const sent = [];
+  const path = await gen.uploadRef({ type: 'image/png', size: 5 }, { uid: 'u1', newId: () => '33333333-3333-4333-8333-333333333333', upload: async (b, p, f) => { sent.push([b, p, f.type]); } });
+  assert.equal(path, 'u1/ref/33333333-3333-4333-8333-333333333333.png'); assert.deepEqual(sent, [['creations', path, 'image/png']]);
+  await assert.rejects(() => gen.uploadRef({ type: 'image/gif', size: 5 }, { uid: 'u1', upload: async () => { throw new Error('ne doit pas partir'); } }), /Format/);
+  await assert.rejects(() => gen.uploadRef({ type: 'image/png', size: 5 }, { uid: '', upload: async () => {} }), /Session/);
+  const removed = []; await gen.removeRef(P, async (b, l) => { removed.push([b, l]); }); await gen.removeRef('u1/x.mp4', async () => { removed.push('non'); });
+  assert.deepEqual(removed, [['creations', [P]]]);
+  await gen.removeRef(P, async () => { throw new Error('échec'); });
+  script = [{ body: { available: true, name: 'T-Jepa Vidéo (image)', credits: 10 } }];
+  await gen.studioInfo('video', 4, true);
+  assert.deepEqual(JSON.parse(lastRpc().opts.body), { p_kind: 'video', p_seconds: 4, p_with_image: true });
+  script = [{ body: { available: true, name: 'x', credits: 1 } }];
+  await gen.studioInfo('music', 30, true);
+  assert.equal(JSON.parse(lastRpc().opts.body).p_with_image, false);
 });

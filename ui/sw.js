@@ -1,4 +1,4 @@
-const CACHE = 'terminator-ui-v0.25.1';
+const CACHE = 'terminator-ui-v0.27.0';
 const FILES = ['./', 'index.html', 'app.css', 'holo.css', 'brand.css', 'app.js', 'router.js', 'screens.js', 'config.js', 'api.js', 'gen.js', 'credits.js', 'admin.js', 'manifest.webmanifest',
   'motion/index.js', 'motion/profile.js', 'motion/governor.js', 'motion/tokens.json', 'motion/motion.css',
   'viz/brain.js', 'viz/robot.js', 'queue.js', 'voice.js', 'history.js', 'montage.js', 'viz/agents.js', 'automation.js',

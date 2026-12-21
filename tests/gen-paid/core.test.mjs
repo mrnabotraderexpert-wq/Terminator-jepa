@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeHandler, buildInput, pickMediaUrl, extFor, isFalQueueUrl, safeEqual, MODELS } from '../../supabase/functions/gen-paid/core.ts';
+import { makeHandler, buildInput, cleanLyrics, pickMediaUrl, extFor, isFalQueueUrl, safeEqual, MODELS, modelFor, refImagePath, VIDEO_FROM_IMAGE } from '../../supabase/functions/gen-paid/core.ts';
 
 const JOB = '23463732-240f-4402-bb4e-1a10acaa861e';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -14,7 +14,7 @@ function world({ job = {}, reserve = { ok: true, kind: 'video', prompt: 'un cham
   w.admin = {
     from: table,
     rpc: async (n, a) => { w.rpcs.push([n, a]); if (n === 'gen_paid_reserve') return { data: reserve }; if (n === 'gen_complete') return { data: {}, error: w.completeError ?? null }; return { data: null, error: null }; },
-    storage: { from: () => ({ upload: async (p, b, o) => { w.uploads.push({ p, n: b.byteLength, o }); return { error: w.uploadError ?? null }; } }) },
+    storage: { from: () => ({ createSignedUrl: async (p) => w.signError ? { data: null, error: { message: 'x' } } : { data: { signedUrl: `https://p.supabase.co/storage/v1/object/sign/creations/${p}?token=T` }, error: null }, upload: async (p, b, o) => { w.uploads.push({ p, n: b.byteLength, o }); return { error: w.uploadError ?? null }; } }) },
     auth: { getUser: async (t) => ({ data: { user: t === 'UT' ? { id: USER } : t === 'OT' ? { id: OTHER } : null } }) },
   };
   const f = { status: { status: 'COMPLETED' }, result: { video: { url: 'https://v3.fal.media/f.mp4' } }, submitStatus: 200, media: new Uint8Array([1, 2, 3]), mediaType: 'video/mp4', ...fal };
@@ -140,4 +140,56 @@ test('actions utilisateur : jeton, propriétaire, action inconnue ; check relit 
   assert.ok(w.fetches.some((f) => f.url === REF.cancel_url && f.init.method === 'PUT'));
   w = world({ job: { status: 'running' } }); await w.call({ action: 'cancel', job_id: JOB });
   assert.ok(!w.fetches.some((f) => f.init.method === 'PUT'), 'pas d’annulation chez fal si la base n’a pas annulé');
+});
+
+test('musique : paroles transmises, instrumental par défaut, entrées nettoyées', () => {
+  assert.equal(buildInput('music', 'pop', {}).lyrics, '[inst]');
+  assert.equal(buildInput('music', 'pop', { instrumental: true, lyrics: 'ignorées' }).lyrics, '[inst]');
+  assert.equal(buildInput('music', 'pop', { lyrics: '[Verse]\nBonjour le monde' }).lyrics, '[Verse]\nBonjour le monde');
+  assert.equal(cleanLyrics({ lyrics: '   ' }), '[inst]');
+  assert.equal(cleanLyrics({ lyrics: 12345 }), '[inst]');
+  assert.equal(cleanLyrics({ lyrics: 'a\u0000b\u0007c' }), 'abc');
+  assert.equal(cleanLyrics({ lyrics: 'x'.repeat(5000) }).length, 1000);
+});
+
+const IMG = `${USER}/ref/33333333-3333-4333-8333-333333333333.jpg`;
+
+test('image de départ : modèle choisi, chemin vérifié, entrée image vers vidéo', () => {
+  assert.equal(VIDEO_FROM_IMAGE, 'fal-ai/wan/v2.2-5b/image-to-video');
+  assert.equal(modelFor('video', {}), MODELS.video);
+  assert.equal(modelFor('video', { image_path: IMG }), VIDEO_FROM_IMAGE);
+  assert.equal(modelFor('music', { image_path: IMG }), MODELS.music);
+  assert.equal(refImagePath(USER, { image_path: IMG }), IMG);
+  for (const bad of [`${OTHER}/ref/33333333-3333-4333-8333-333333333333.jpg`, `${USER}/ref/../x.jpg`, `${USER}/ref/33333333-3333-4333-8333-333333333333.gif`, `${USER}/autre/33333333-3333-4333-8333-333333333333.jpg`, 42, null]) assert.equal(refImagePath(USER, { image_path: bad }), null);
+  const v = buildInput('video', 'p', { aspect_ratio: 'auto', seconds: 4 }, 'https://x/i.jpg');
+  assert.equal(v.image_url, 'https://x/i.jpg'); assert.equal(v.aspect_ratio, 'auto'); assert.equal(v.num_frames, 97);
+  assert.equal(buildInput('video', 'p', {}, 'https://x/i.jpg').aspect_ratio, 'auto');
+  assert.equal(buildInput('video', 'p', { aspect_ratio: 'auto' }).aspect_ratio, '16:9');
+  assert.ok(!('image_url' in buildInput('video', 'p', {})));
+});
+
+test('submit avec image : lien signé transmis à fal, modèle image vers vidéo', async () => {
+  const w = world({ job: { status: 'queued', provider_ref: null, params: { image_path: IMG } }, reserve: { ok: true, kind: 'video', prompt: 'un chameau', params: { seconds: 4, aspect_ratio: '9:16', image_path: IMG }, worker_id: 'W' } });
+  assert.deepEqual(await (await w.call({ action: 'submit', job_id: JOB })).json(), { ok: true });
+  const post = w.fetches.find((f) => f.init.method === 'POST');
+  assert.match(post.url, /^https:\/\/queue\.fal\.run\/fal-ai\/wan\/v2\.2-5b\/image-to-video\?fal_webhook=/);
+  const body = JSON.parse(post.init.body);
+  assert.equal(body.image_url, `https://p.supabase.co/storage/v1/object/sign/creations/${IMG}?token=T`); assert.equal(body.aspect_ratio, '9:16'); assert.equal(body.num_frames, 97);
+  assert.equal(w.rpcs.find((r) => r[0] === 'gen_paid_attach')[1].p_ref.model, VIDEO_FROM_IMAGE);
+});
+
+test('submit avec image : image d’un autre compte ou illisible refusée, tâche libérée', async () => {
+  for (const [path, signError] of [[`${OTHER}/ref/33333333-3333-4333-8333-333333333333.jpg`, false], [IMG, true]]) {
+    const w = world({ job: { status: 'queued', provider_ref: null }, reserve: { ok: true, kind: 'video', prompt: 'x', params: { seconds: 4, image_path: path }, worker_id: 'W' } });
+    w.signError = signError;
+    assert.deepEqual(await (await w.call({ action: 'submit', job_id: JOB })).json(), { ok: false, reason: 'submit_failed' });
+    assert.ok(!w.fetches.some((f) => f.init.method === 'POST'));
+    assert.deepEqual(names(w), ['gen_paid_reserve', 'gen_paid_release']);
+  }
+});
+
+test('fin de génération avec image : le modèle enregistré est image vers vidéo', async () => {
+  const w = world({ job: { params: { image_path: IMG } } });
+  assert.deepEqual(await (await w.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
+  assert.equal(w.rpcs.find((r) => r[0] === 'gen_complete')[1].p_model, VIDEO_FROM_IMAGE);
 });

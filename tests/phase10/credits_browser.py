@@ -20,7 +20,7 @@ def handle(route, request):
     url = request.url
     if "/auth/v1/health" in url: return route.fulfill(status=200, json={})
     if "/rpc/credit_overview" in url: return route.fulfill(status=200, json=overview())
-    if "/rpc/gen_queue_info" in url: return route.fulfill(status=200, json={"workers_online": 0, "video_online": 0, "music_online": 0, "queued": 0, "paid_active": True, "paid_mode": "fallback"})
+    if "/rpc/gen_queue_info" in url: return route.fulfill(status=200, json={"workers_online": 0, "video_online": 0, "music_online": 0, "queued": 0, "paid_active": True, "paid_mode": "always"})
     if "/functions/v1/credits" in url:
         body = json.loads(request.post_data)
         if body["action"] == "buy":

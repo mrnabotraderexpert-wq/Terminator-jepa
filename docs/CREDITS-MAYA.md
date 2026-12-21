@@ -1,6 +1,6 @@
 # Crédits payés avec MAYA-PAY (v0.24.0) — prêt, mais ÉTEINT
 
-Les clients achètent des **crédits** (Orange Money / Moov Money, confirmation automatique par SMS via MAYA-PAY) et les dépensent sur la **génération rapide** (GPU payant, `gen-paid`). Les GPU gratuits restent gratuits.
+Les clients achètent des **crédits** (Orange Money / Moov Money, confirmation automatique par SMS via MAYA-PAY) et les dépensent sur la génération vidéo et musicale via `gen-paid`. Le backend GPU gratuit externe Kaggle/Colab est retiré.
 
 ## Principe
 
@@ -19,17 +19,17 @@ App ─ « check » toutes les 4 s ─► `credits` ─► mayapay_sms_result(id
 
 ## Dépense et remboursement (dans la base)
 
-- Débit au moment de la demande (`gen_enqueue`), **uniquement si la demande passe par le GPU payant**. Vidéo : `video_credits` ; musique : `music_credits_per_30s` × tranches de 30 s (225 s = 8 tranches).
-- Remboursement **automatique et unique** (déclencheur sur `gen_jobs`) si la demande échoue, est annulée, expire, ou retombe sur le GPU gratuit.
-- Mode `fallback` + solde insuffisant : la demande part dans la file gratuite (aucune dépense). Mode `always` ou musique > 30 s + solde insuffisant : erreur « Crédits insuffisants ».
-- Tant que `credit_config.enabled = false`, **rien ne change** : le comportement précédent est conservé.
+- Débit au moment de la demande (`gen_enqueue`), **uniquement pour une demande envoyée au service fal.ai payant**. Vidéo : `video_credits` ; musique : `music_credits_per_30s` × tranches de 30 s (225 s = 8 tranches).
+- Remboursement **automatique et unique** (déclencheur sur `gen_jobs`) si la demande échoue, est annulée, expire, ou échoue avant la génération.
+- Le mode est exclusivement payant : si le solde est insuffisant, la demande est refusée avant génération. Aucun repli gratuit n’existe.
+- Tant que `credit_config.enabled = false`, les nouvelles générations vidéo et musique sont refusées ; aucun service gratuit de remplacement n’est utilisé.
 
 ## Activation (à faire par toi)
 
-1. Appliquer les migrations `20261220160000_credits_maya.sql` puis `20261220170000_admin_console.sql`, et déployer la fonction `credits`.
+1. Appliquer les migrations dans l’ordre, notamment `20261220160000_credits_maya.sql`, `20261220170000_admin_console.sql` et `20261220240000_remove_free_gpu_backend.sql`, puis déployer les fonctions `credits` et `gen-paid`.
 2. Ton compte vendeur MAYA-PAY doit pouvoir créer des liens (sinon `license_required`, affiché « paiement indisponible »). Le téléphone qui lit les SMS (application MAYA-PAY) doit être allumé et connecté.
 3. Connecte-toi à l'application avec le compte administrateur (`oumarmahamanenabo@gmail.com`, e-mail confirmé) : l'écran **Gestion payante** (lien en bas de l'écran Crédits) permet, sans SQL, de :
-   - activer / couper la génération rapide payante (mode secours ou toujours payant, budget du jour, limites par utilisateur) ;
+   - activer / couper la génération payante (budget du jour, limites par utilisateur ; le mode est toujours payant) ;
    - activer les crédits, saisir tes numéros Orange / Moov, fixer les coûts (activation refusée sans numéro) ;
    - créer, modifier, masquer les packs ;
    - approuver les paiements « à vérifier » ;
@@ -57,6 +57,6 @@ Arrêt immédiat de la vente : `update public.credit_config set enabled = false 
 
 ## Vérifié / non vérifié
 
-Vérifié : logique d'argent sur la **vraie base** (transaction annulée) : achat idempotent, débit, remboursements uniques (annulation, échec, retour au gratuit), insuffisance de crédits, mode éteint inchangé, droits (`anon`/`authenticated` sans accès aux tables ni aux fonctions sensibles) ; 13 tests de la fonction `credits` (MAYA simulé), 10 tests du module client, test Chromium de l'écran.
+Vérifié : logique d'argent sur la **vraie base** (transaction annulée) : achat idempotent, débit, remboursements uniques (annulation, échec, échec fournisseur), insuffisance de crédits, mode désactivé refusé, droits (`anon`/`authenticated` sans accès aux tables ni aux fonctions sensibles) ; 13 tests de la fonction `credits` (MAYA simulé), 10 tests du module client, test Chromium de l'écran.
 
 **Non vérifié en réel** : aucun appel à MAYA-PAY (ni création de lien, ni lecture de `mayapay_sms_result`), donc la forme exacte des réponses suit le kit fourni ; ouverture du lien de paiement depuis l'APK (Android peut exiger l'application MAYA-PAY) ; la fonction n'est pas encore déployée.

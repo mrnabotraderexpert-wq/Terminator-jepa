@@ -36,7 +36,7 @@ export function grantByEmail(email, amount, note = '') {
 }
 
 export function paidPatch({ enabled, mode, budget, video, music }) {
-  if (!['fallback', 'always'].includes(mode)) throw new Error('Mode invalide.');
+  if (mode !== 'always') throw new Error('Mode invalide : le mode payant est obligatoire.');
   return {
     enabled: !!enabled, mode,
     daily_budget_cents: wholeNumber(budget, { max: 100000, label: 'Budget' }),
@@ -57,4 +57,41 @@ export function creditsPatch({ enabled, name, orange, moov, video, music }) {
     video_credits: wholeNumber(video, { min: 1, max: 10000, label: 'Coût vidéo' }),
     music_credits_per_30s: wholeNumber(music, { min: 1, max: 10000, label: 'Coût musique' }),
   };
+}
+
+export const adminCatalog = () => rpc('admin_catalog', {});
+export const setModelActive = (id, active) => rpc('admin_model_set', { p_id: String(id), p_active: !!active });
+
+export function decimal(v, { min = 0, max = 1000000, label = 'Valeur', nullable = false } = {}) {
+  const s = String(v ?? '').trim().replace(',', '.');
+  if (!s) { if (nullable) return null; throw new Error(`${label} obligatoire.`); }
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${label} invalide (entre ${min} et ${max}).`);
+  return n;
+}
+
+export function savePrice({ model, price, source, note = '' }) {
+  const p = decimal(price, { min: 0.000001, max: 1000, label: 'Tarif' });
+  const src = String(source ?? '').trim();
+  if (!/^https:\/\/\S+$/.test(src) || src.length > 300) throw new Error('Source du tarif : lien https:// obligatoire.');
+  return rpc('admin_price_set', { p_model: String(model), p_price: p, p_source: src, p_note: String(note).slice(0, 200) });
+}
+
+export function pricingPatch({ usd, credit, margin, minMargin }) {
+  const patch = {
+    usd_to_fcfa: decimal(usd, { min: 0.01, max: 10000, label: 'Taux dollar en FCFA', nullable: true }),
+    fcfa_per_credit: decimal(credit, { min: 0.01, max: 100000, label: 'Valeur d’un crédit en FCFA', nullable: true }),
+    margin_pct: decimal(margin, { min: 0, max: 1000, label: 'Marge visée (%)', nullable: true }),
+    min_margin_pct: decimal(minMargin, { min: 0, max: 1000, label: 'Marge minimale (%)', nullable: true }),
+  };
+  if (patch.margin_pct !== null && patch.min_margin_pct !== null && patch.margin_pct < patch.min_margin_pct) throw new Error('La marge visée ne peut pas être inférieure à la marge minimale.');
+  return patch;
+}
+
+export const savePricingConfig = (patch) => rpc('admin_pricing_config_set', { p_patch: patch });
+
+export function renameModel(id, name) {
+  const n = String(name ?? '').trim();
+  if (!n || n.length > 40) throw new Error('Nom affiché invalide (1 à 40 caractères).');
+  return rpc('admin_model_rename', { p_id: String(id), p_name: n });
 }

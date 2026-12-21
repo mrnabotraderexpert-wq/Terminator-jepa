@@ -1,3 +1,30 @@
+## 0.27.0 — Phase 3 : image de départ pour la vidéo
+
+- Studio Vidéo : bouton **« + Image de départ »** (JPEG, PNG ou WebP, 10 Mo max, réduite à 1280 px sur l'appareil), avec aperçu, **Remplacer** et **Supprimer**. L'image est envoyée dans le dossier privé de l'utilisateur (`creations/<id>/ref/`) ; le format « Comme l'image de départ » apparaît seulement quand une image est choisie.
+- Nouveau modèle fal.ai « image vers vidéo » (Wan 2.2 5B, 0,15 $ par vidéo, tarif et paramètres relevés sur la page du fournisseur le 21/12/2026), affiché « T-Jepa Vidéo (image) ». Le modèle est choisi par le serveur selon la présence de l'image ; prix en crédits et coût enregistré viennent du même calcul que le débit.
+- Sécurité : le serveur n'accepte qu'un chemin de la forme `<id de l'utilisateur>/ref/<uuid>.jpg|png|webp` qui existe réellement ; la fonction `gen-paid` crée un lien signé de 1 h pour fal.ai (clé jamais côté Android). Musique : image refusée.
+- Base : migration `video_start_image` (colonne `ai_models.input_kind`, fonction `ai_pick_model`, `ai_studio_info(…, p_with_image)`, `credit_cost` et `gen_enqueue` adaptés), testée sur la vraie base dans une transaction annulée puis **appliquée**.
+- Fonction `gen-paid` modifiée et **déployée (version 6)**. Tests : 165 Node + 5 Python + `tests/phase10/video_image_browser.py` (Chromium, réseau simulé).
+- Non testé en réel : aucun appel à fal.ai avec une vraie image.
+
+## 0.26.0 — Phase 2 : formulaires des studios Musique et Vidéo
+
+- Studio Musique : choix **Instrumental / avec paroles** (champ paroles, 1 000 caractères max), transmis au modèle (paramètre `lyrics`, vérifié sur la page du fournisseur le 21/12/2026).
+- Studio Vidéo : choix du **format** 16:9, 9:16 ou 1:1 (déjà géré côté serveur, désormais accessible).
+- Les deux formulaires affichent le **nom commercial du modèle** (ex. « T-Jepa Musique ») et le **prix exact en crédits** qui sera débité (nouvelle fonction `ai_studio_info`, même calcul que le débit). Aucun nom de fournisseur ni tarif en dollars n'est exposé.
+- Migration `studio_info` appliquée et testée sur la vraie base (utilisateur simulé, transaction annulée).
+- Fonction `gen-paid` modifiée (paroles) : **à redéployer**. Tests : suite complète.
+- Pas encore fait : choix entre plusieurs modèles (un seul modèle actif par studio aujourd'hui), image de départ, images/voix/avatar/retouche/3D, Réalisateur IA.
+
+## Phase 1 — Catalogue de modèles, tarifs et marge
+
+- Migration `ai_catalog` : tables `ai_providers`, `ai_models`, `ai_model_pricing`, `ai_pricing_config`, `generation_costs`. Deux modèles fal.ai déjà utilisés : ACE-Step (0,0002 $ par seconde) et Wan 2.2 5B texte vers vidéo (0,15 $ par vidéo), tarifs relevés sur les pages du fournisseur le 21/12/2026.
+- Prix en crédits calculé depuis le tarif réel, le taux dollar/FCFA, la valeur d'un crédit et la marge : **aucune valeur inventée**, ces trois règles restent vides tant que l'administrateur ne les saisit pas ; les coûts en crédits actuels restent utilisés d'ici là.
+- Refus si le modèle est désactivé ou si la marge minimale n'est pas respectée. Coût estimé, revenu et marge enregistrés pour chaque création.
+- Écran « Gestion payante » : section « Modèles et tarifs » (activer un modèle, changer un tarif avec sa source, règles de prix, bilan sur 7 jours).
+- Limite connue : le coût réel facturé par le fournisseur n'est pas relu ; le coût enregistré est une estimation à partir du tarif.
+- **Migration non appliquée** tant que l'administrateur ne l'a pas demandé.
+
 ## 0.25.1 — Refonte visuelle TERMINATOR JEPA
 
 - Identité visuelle plus sobre et professionnelle, avec palette nuit violet/bleu.
@@ -116,3 +143,12 @@
 - Phase 09 : correction de l'affichage des erreurs du CLI (« \n » littéral) avec test de non-régression ; fichiers README/requirements corrigés.
 - CI de tests (GitHub Actions) ; workflow APK de débogage manuel (non testé).
 - Dépôt unifié des phases 08, 09 et 10.
+
+
+## v0.25.2 — Suppression du GPU gratuit externe
+
+- Suppression du worker Python Kaggle/Colab, du notebook, de l’Edge Function `gen-worker`, de ses tests et de sa documentation dédiée.
+- Les nouvelles générations vidéo et musique sont routées exclusivement vers `gen-paid` ; aucun repli gratuit n’est prévu.
+- Ajout de la migration `20261220240000_remove_free_gpu_backend.sql` pour révoquer les workers externes historiques, arrêter les anciennes tâches gratuites et imposer le mode payant.
+- Conservation du worker fal-paid, de la file de génération, des crédits, des remboursements et du worker Cloudflare générique.
+- La migration Supabase doit encore être appliquée sur le projet distant et `gen-paid` doit être déployée/validée avant toute mise en production.

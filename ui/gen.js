@@ -1,6 +1,6 @@
 
 
-import { rpc, signedUrl, callFunction } from './api.js';
+import { rpc, signedUrl, callFunction, uploadFile, removeFiles, session } from './api.js';
 
 const KEY = 'terminator.genjobs';
 const TERMINAL = new Set(['done', 'failed', 'cancelled', 'expired']);
@@ -34,6 +34,40 @@ export async function cancelGen(id) {
   untrack(id);
   return r;
 }
+export async function studioInfo(kind, seconds, withImage = false) {
+  if (!KINDS.includes(kind)) return null;
+  const n = Number(seconds);
+  return rpc('ai_studio_info', { p_kind: kind, p_seconds: Number.isFinite(n) && n > 0 ? n : null, p_with_image: kind === 'video' && !!withImage });
+}
+export const REF_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export const MAX_REF_BYTES = 10 * 1024 * 1024;
+export function checkRefFile(f) {
+  if (!f) return 'Aucune image choisie.';
+  if (!REF_TYPES[f.type]) return 'Format non pris en charge (JPEG, PNG ou WebP).';
+  if (!(f.size > 0)) return 'Image vide.';
+  if (f.size > MAX_REF_BYTES) return 'Image trop lourde (10 Mo maximum).';
+  return null;
+}
+export async function uploadRef(file, { uid = session()?.uid, upload = uploadFile, newId = () => crypto.randomUUID() } = {}) {
+  const bad = checkRefFile(file); if (bad) throw new Error(bad);
+  if (!uid) throw new Error('Session expirée : reconnecte-toi.');
+  const path = `${uid}/ref/${newId()}.${REF_TYPES[file.type]}`;
+  await upload('creations', path, file);
+  return path;
+}
+export const removeRef = async (path, remove = removeFiles) => { try { if (typeof path === 'string' && /\/ref\//.test(path)) await remove('creations', [path]); } catch { /* suppression facultative */ } };
+export function buildParams(kind, { seconds, lyrics = '', instrumental = true, format = '16:9', imagePath = '' } = {}) {
+  const params = { seconds };
+  if (kind === 'music') {
+    const t = String(lyrics ?? '').trim();
+    if (!instrumental && t) params.lyrics = t.slice(0, 1000); else params.instrumental = true;
+  } else if (kind === 'video') {
+    const withImage = typeof imagePath === 'string' && imagePath.length > 0;
+    if (['16:9', '9:16', '1:1'].includes(format) || (withImage && format === 'auto')) params.aspect_ratio = format;
+    if (withImage) params.image_path = imagePath;
+  }
+  return params;
+}
 export const queueInfo = async () => rpc('gen_queue_info', {});
 
 export function describe(job) {
@@ -42,15 +76,14 @@ export function describe(job) {
   switch (job.status) {
     case 'queued': {
       if (job.backend === 'paid') return { text: 'Préparation de ta création… Tu peux fermer l’application : le résultat sera dans Fichiers.', pct: 0, final: false };
-      const retry = job.attempts > 0 && job.detail ? ` ${job.detail}.` : '';
-      return { text: `En file d’attente${job.position ? ` (n° ${job.position})` : ''}.${retry} Tu peux fermer l’application : le résultat sera dans Fichiers.`, pct: 0, final: false };
+      return { text: `En file d’attente${job.position ? ` (n° ${job.position})` : ''}. Tu peux fermer l’application : le résultat sera dans Fichiers.`, pct: 0, final: false };
     }
     case 'running':
       if (job.backend === 'paid') return { text: 'Génération rapide en cours… compte quelques minutes.', pct: null, final: false };
       return { text: `Génération en cours… ${pct} %`, pct, final: false };
     case 'done': return { text: 'Terminée.', pct: 100, final: true };
     case 'cancelled': return { text: 'Demande annulée.', pct, final: true };
-    case 'expired': return { text: job.detail || 'Aucun GPU gratuit disponible dans les 24 h. Réessaie plus tard.', pct, final: true };
+    case 'expired': return { text: job.detail || 'Cette demande a expiré. Tu peux la relancer.', pct, final: true };
     case 'failed': return { text: job.detail || 'La génération a échoué. Réessaie.', pct, final: true };
     case 'offline': return { text: 'Connexion perdue : nouvelle tentative…', pct: 0, final: false };
     default: return { text: 'Statut inconnu.', pct, final: false };
@@ -58,10 +91,8 @@ export function describe(job) {
 }
 export function availability(info, kind) {
   if (!info) return 'Disponibilité inconnue.';
-  const n = kind === 'video' ? info.video_online : info.music_online;
-  if (info.paid_active && (info.paid_mode === 'always' || !(n > 0))) return 'Génération rapide activée : ta demande démarre tout de suite, dans la limite des places du jour.';
-  if (n > 0) return `${n} GPU gratuit${n > 1 ? 's' : ''} connecté${n > 1 ? 's' : ''}. ${info.queued || 0} demande(s) en attente.`;
-  return 'Aucun GPU gratuit connecté pour le moment : ta demande attendra (24 h maximum) qu’un GPU se connecte.';
+  if (!info.paid_active) return 'Le service de génération est momentanément indisponible.';
+  return 'Génération disponible avec crédits : le coût est vérifié avant le lancement.';
 }
 
 const defaultSleep = (ms, signal) => new Promise((res) => {

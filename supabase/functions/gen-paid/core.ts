@@ -4,6 +4,15 @@ export const MODELS = {
   music: "fal-ai/ace-step",
 } as const;
 export type Kind = keyof typeof MODELS;
+export const VIDEO_FROM_IMAGE = "fal-ai/wan/v2.2-5b/image-to-video";
+const REF_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/ref\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
+/** Chemin d'image de départ valide ET situé dans le dossier de l'utilisateur ; sinon null. */
+export function refImagePath(userId: string, params: Record<string, unknown> = {}): string | null {
+  const p = params.image_path;
+  return typeof p === "string" && REF_PATH.test(p) && p.startsWith(`${userId}/ref/`) ? p : null;
+}
+export const modelFor = (kind: Kind, params: Record<string, unknown> = {}): string =>
+  kind === "video" && typeof params.image_path === "string" ? VIDEO_FROM_IMAGE : MODELS[kind];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -12,19 +21,29 @@ export const MAX_MUSIC_SECONDS = 225;
 export const MIN_VIDEO_SECONDS = 2;
 export const MAX_VIDEO_SECONDS = 6;
 
-export function buildInput(kind: Kind, prompt: string, params: Record<string, unknown> = {}) {
+export const MAX_LYRICS = 1000;
+/** Paroles acceptées par le modèle musique ; « [inst] » = instrumental (comportement par défaut). */
+export function cleanLyrics(params: Record<string, unknown> = {}): string {
+  if (params.instrumental === true || typeof params.lyrics !== "string") return "[inst]";
+  const t = params.lyrics.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, MAX_LYRICS);
+  return t.length > 0 ? t : "[inst]";
+}
+
+export function buildInput(kind: Kind, prompt: string, params: Record<string, unknown> = {}, imageUrl?: string) {
   if (kind === "video") {
-    const ar = ["16:9", "9:16", "1:1"].includes(String(params.aspect_ratio)) ? String(params.aspect_ratio) : "16:9";
+    const ratios = imageUrl ? ["auto", "16:9", "9:16", "1:1"] : ["16:9", "9:16", "1:1"];
+    const ar = ratios.includes(String(params.aspect_ratio)) ? String(params.aspect_ratio) : imageUrl ? "auto" : "16:9";
     const vs = Number(params.seconds);
     const secs = Number.isFinite(vs) ? Math.min(MAX_VIDEO_SECONDS, Math.max(MIN_VIDEO_SECONDS, Math.round(vs))) : 5;
     return {
+      ...(imageUrl ? { image_url: imageUrl } : {}),
       prompt, aspect_ratio: ar, resolution: "720p", num_frames: secs * 24 + 1, frames_per_second: 24, num_inference_steps: 30,
       enable_safety_checker: true, enable_output_safety_checker: true,
     };
   }
   const s = Number(params.seconds);
   const duration = Number.isFinite(s) ? Math.min(MAX_MUSIC_SECONDS, Math.max(5, Math.round(s))) : 20;
-  return { tags: prompt, lyrics: "[inst]", duration, number_of_steps: 27, enable_safety_checker: true };
+  return { tags: prompt, lyrics: cleanLyrics(params), duration, number_of_steps: 27, enable_safety_checker: true };
 }
 
 export function pickMediaUrl(kind: Kind, res: any): string | null {
@@ -104,7 +123,7 @@ export function makeHandler(d: Deps) {
     const path = `${job.user_id}/${job.id}.${ext}`;
     const up = await admin.storage.from("creations").upload(path, bytes, { contentType: MIME[ext], upsert: true });
     if (up.error) throw new Error("upload_failed");
-    const { error } = await admin.rpc("gen_complete", { p_worker: job.worker_id, p_job: job.id, p_ext: ext, p_provider: "fal", p_model: MODELS[kind] });
+    const { error } = await admin.rpc("gen_complete", { p_worker: job.worker_id, p_job: job.id, p_ext: ext, p_provider: "fal", p_model: modelFor(kind, job.params ?? {}) });
     if (error && !/job_not_running/.test(error.message ?? "")) throw new Error("complete_failed");
     return { state: "done" };
   }
@@ -114,18 +133,28 @@ export function makeHandler(d: Deps) {
     if (!r?.ok) return { ok: false, reason: r?.reason ?? "not_available" };
     try {
       const kind = r.kind as Kind;
+      const params = (r.params ?? {}) as Record<string, unknown>;
+      let imageUrl: string | undefined;
+      if (typeof params.image_path === "string") {
+        const path = refImagePath(userId, params);
+        if (!path) throw new Error("bad_image");
+        const sg = await admin.storage.from("creations").createSignedUrl(path, 3600);
+        if (sg?.error || !sg?.data?.signedUrl || !/^https:\/\//i.test(sg.data.signedUrl)) throw new Error("image_unreadable");
+        imageUrl = sg.data.signedUrl;
+      }
+      const model = modelFor(kind, params);
       const cfg = (await admin.from("gen_paid_config").select("webhook_secret").eq("id", 1).maybeSingle()).data;
       const base = d.env("SUPABASE_URL");
       if (!cfg?.webhook_secret || !base) throw new Error("not_configured");
       const hook = `${base}/functions/v1/gen-paid?hook=${cfg.webhook_secret}&job=${jobId}`;
-      const resp = await falJson(`https://queue.fal.run/${MODELS[kind]}?fal_webhook=${encodeURIComponent(hook)}`, {
+      const resp = await falJson(`https://queue.fal.run/${model}?fal_webhook=${encodeURIComponent(hook)}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildInput(kind, String(r.prompt), r.params ?? {})),
+        body: JSON.stringify(buildInput(kind, String(r.prompt), params, imageUrl)),
       });
       if (!resp.ok) throw new Error(`fal_${resp.status}`);
       const q = await resp.json();
       if (!q?.request_id || !isFalQueueUrl(q.status_url) || !isFalQueueUrl(q.response_url)) throw new Error("fal_bad_response");
-      await admin.rpc("gen_paid_attach", { p_job: jobId, p_ref: { request_id: q.request_id, status_url: q.status_url, response_url: q.response_url, cancel_url: q.cancel_url ?? null, model: MODELS[kind] } });
+      await admin.rpc("gen_paid_attach", { p_job: jobId, p_ref: { request_id: q.request_id, status_url: q.status_url, response_url: q.response_url, cancel_url: q.cancel_url ?? null, model } });
       return { ok: true };
     } catch {
       await admin.rpc("gen_paid_release", { p_job: jobId });

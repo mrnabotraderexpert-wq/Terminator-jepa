@@ -28,6 +28,6 @@ Servir le dossier `ui/` avec n'importe quel serveur statique (HTTPS requis pour 
 Chaque phase garde son dossier : `src/terminator/<module>/`, `tests/phaseN/`, `docs/PHASE-NN.md`. Ne rien supprimer ; ajouter les tests de la phase à `scripts/test_all.sh`.
 
 
-## Vidéo et musique IA (GPU gratuits externes)
-Voir `docs/GPU-GRATUIT.md` : file d'attente Supabase + worker Kaggle/Colab (`kaggle/terminator-gpu-worker.ipynb`).
-Option payante (éteinte par défaut) : `docs/GPU-PAYANT.md` — GPU à l'usage derrière la même file, avec budget et plafonds.
+## Génération vidéo et musique
+La génération vidéo et musicale utilise exclusivement le backend payant fal.ai (`gen-paid`), sous réserve de son activation, de crédits disponibles et des plafonds configurés. Aucun worker GPU gratuit externe (Kaggle/Colab) n’est inclus.
+Configuration du service fal.ai : `docs/GPU-PAYANT.md` — génération payante avec budget et plafonds.
