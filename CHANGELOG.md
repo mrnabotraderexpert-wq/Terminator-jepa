@@ -1,3 +1,37 @@
+## 0.30.0 — Phase 6 : variantes multiples dans le Studio Image
+
+- Studio Image : choix du **nombre d'images** (1 à 4 variantes). Pour 2 variantes ou plus, l'application affiche le **coût total en crédits** (prix unitaire affiché × nombre) et demande une confirmation avant tout envoi ; refus = rien n'est lancé, le texte reste en place.
+- Une variante = une tâche indépendante (débit, remboursement en cas d'échec, suivi et quotas comme une image seule) ; aucun nouveau calcul de prix côté application. Si une variante est refusée (crédits insuffisants, limite du jour), l'application l'annonce (« 2 images sur 3 lancées ») et les images déjà lancées continuent. Hors connexion, les variantes restantes sont gardées sur l'appareil.
+- Les variantes utilisent la même image de référence si elle est choisie. Chaque génération tire sa propre graine : les résultats diffèrent. Aucune graine n'est forcée.
+- Base : migration `image_variants_limits` appliquée (vérifiée en lecture) : limites par défaut du Studio Image portées à **20 images par jour et par utilisateur, 4 en cours** (valeurs ajustables, à valider). La limite de dépense du jour (budget) reste celle de « Gestion payante ».
+- Aucune modification de la fonction `gen-paid` (toujours version 8).
+- Tests : 177 Node, `tests/phase10/image_browser.py` (variantes : confirmation, refus, échec partiel) et `video_image_browser.py` passent. Anciens tests navigateur (`browser_smoke`, `credits_browser`, `montage_browser`, `gestion_browser`) : même état qu'avant, non relancés cette fois.
+- Non testé en réel : aucun appel à fal.ai.
+
+## 0.29.0 — Phase 5 : image de référence dans le Studio Image (image vers image)
+
+- Studio Image : bouton **« + Image de référence »** (JPEG, PNG ou WebP, 10 Mo max, réduite à 1280 px sur l'appareil), avec aperçu, **Remplacer** et **Supprimer**. Avec une image, la description devient une consigne de transformation (« transforme en aquarelle »). Le format 1:1, 16:9 ou 9:16 reste choisi par l'utilisateur. Une seule image de référence : le modèle n'en accepte pas plusieurs.
+- Nouveau modèle fal.ai FLUX.1 Kontext [dev] (`fal-ai/flux-kontext/dev`), affiché « T-Jepa Image (référence) ». Tarif relevé sur la page du fournisseur le 21/12/2026 : **0,025 $ par mégapixel de sortie** (soit 8 fois le texte vers image). Paramètres : `prompt`, `image_url`, `resolution_mode` (ratio fixé), `num_inference_steps` 28, `guidance_scale` 2,5, 1 image, JPEG, contrôle de sécurité actif.
+- Le modèle est choisi par le serveur selon la présence de l'image (comme pour la vidéo) ; même règle de sécurité : chemin `<id utilisateur>/ref/<uuid>.jpg|png|webp` existant, lien signé de 1 h pour fal.ai.
+- **Prix en crédits non inventé** : nouveau champ « Coût d'une image avec image de référence » dans « Gestion payante ». Vide = référence indisponible (le Studio Image texte reste utilisable si son prix est saisi). Si les règles de prix (taux, valeur du crédit, marge) sont remplies, le prix est calculé depuis le tarif.
+- Base : migration `image_reference` (colonnes `credit_config.image_ref_credits` et `gen_paid_config.image_ref_cents`, modèle et tarif, `ai_pick_model`, `credit_cost`, `gen_enqueue`, `gen_paid_reserve`, `ai_studio_info`, `admin_set_credits`, `admin_overview`), testée sur la vraie base dans une transaction annulée puis **appliquée**. Réserve de dépense par image de référence : 5 centimes (2 mégapixels, par prudence).
+- Fonction `gen-paid` **déployée (version 8)**, relue après déploiement : identique au dépôt.
+- Tests : 177 Node + `tests/phase10/image_browser.py` (texte et référence) + `video_image_browser.py` (Chromium, réseau simulé). Python : 15 réussis (`PYTHONPATH=src`).
+- **Non vérifié** : la taille réelle de sortie avec `resolution_mode` fixé (si elle dépasse 1 mégapixel, le coût réel serait plus haut que le tarif enregistré) ; aucun appel réel à fal.ai ; la licence du modèle Kontext [dev] n'est pas précisée sur la page du fournisseur (seule la mention « Commercial use » apparaît) : à confirmer avant commercialisation.
+- Pas encore : plusieurs images de référence, variantes multiples, choix entre plusieurs modèles, résolution et qualité, instructions négatives.
+
+## 0.28.0 — Phase 4 : Studio Image (texte vers image)
+
+- Studio Image : texte vers image avec **style** (libre, photo, illustration, affiche, logo) et **format** (1:1, 16:9, 9:16). Une image par demande. Le nom « T-Jepa Image » et le prix en crédits s'affichent avant le lancement ; le bouton est bloqué tant que le prix n'est pas configuré.
+- Modèle fal.ai FLUX.1 schnell, 0,003 $ par mégapixel (tarif relevé sur la page du fournisseur le 21/12/2026). Les trois formats font au plus 1 mégapixel, soit 0,003 $ par image.
+- **Prix en crédits non inventé** : champ « Coût d'une image » dans « Gestion payante » ; vide = Studio Image indisponible (erreur `price_not_set`). À saisir par l'administrateur, comme le taux dollar/FCFA, la valeur d'un crédit et la marge.
+- Base : migrations `image_studio` et `admin_image_credits` (archivées dans `supabase/migrations/`), testées sur la vraie base dans une transaction annulée puis **appliquées**. Limites par défaut ajoutées (à valider) : 10 images/jour/utilisateur, 2 en cours, réserve de 1 centime par image.
+- Fonction `gen-paid` **déployée (version 7)** ; le code du dépôt est identique au code déployé.
+- Tests : 175 Node + `tests/phase10/image_browser.py` (Chromium, réseau simulé) + `video_image_browser.py`. Python : 15 réussis (avec `PYTHONPATH=src`).
+- Connus : `browser_smoke`, `credits_browser`, `montage_browser` (délai dépassé) et `gestion_browser` (échec) échouent de la même façon sur le zip 0.27.0 d'origine — ils ne viennent pas de cette version.
+- Non testé en réel : aucun appel à fal.ai avec une vraie clé pour générer une image. Pas encore : images de référence (+), image vers image, variantes multiples, choix entre plusieurs modèles.
+- Reconstruction : le code client de cette version a été refait au-dessus de 0.27.0 après la perte de l'espace de travail précédent ; la base et la fonction déployées n'ont pas été touchées.
+
 ## 0.27.0 — Phase 3 : image de départ pour la vidéo
 
 - Studio Vidéo : bouton **« + Image de départ »** (JPEG, PNG ou WebP, 10 Mo max, réduite à 1280 px sur l'appareil), avec aperçu, **Remplacer** et **Supprimer**. L'image est envoyée dans le dossier privé de l'utilisateur (`creations/<id>/ref/`) ; le format « Comme l'image de départ » apparaît seulement quand une image est choisie.

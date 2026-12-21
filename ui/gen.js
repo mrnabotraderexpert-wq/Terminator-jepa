@@ -5,7 +5,13 @@ import { rpc, signedUrl, callFunction, uploadFile, removeFiles, session } from '
 const KEY = 'terminator.genjobs';
 const TERMINAL = new Set(['done', 'failed', 'cancelled', 'expired']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const KINDS = ['video', 'music'];
+export const KINDS = ['video', 'music', 'image'];
+export const IMAGE_FORMATS = ['1:1', '16:9', '9:16'];
+export const IMAGE_STYLES = { libre: '', photo: 'photographie réaliste, haute qualité, éclairage naturel', illustration: 'illustration numérique détaillée', affiche: 'affiche publicitaire professionnelle, composition graphique forte', logo: 'logo vectoriel simple, fond uni, formes nettes' };
+export function stylePrompt(prompt, style) {
+  const p = String(prompt ?? '').trim(); const s = IMAGE_STYLES[style];
+  return s ? `${p}, ${s}`.slice(0, 1000) : p;
+}
 
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
 const save = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l.slice(-20))); } catch {  } };
@@ -36,8 +42,8 @@ export async function cancelGen(id) {
 }
 export async function studioInfo(kind, seconds, withImage = false) {
   if (!KINDS.includes(kind)) return null;
-  const n = Number(seconds);
-  return rpc('ai_studio_info', { p_kind: kind, p_seconds: Number.isFinite(n) && n > 0 ? n : null, p_with_image: kind === 'video' && !!withImage });
+  const n = kind === 'image' ? NaN : Number(seconds);
+  return rpc('ai_studio_info', { p_kind: kind, p_seconds: Number.isFinite(n) && n > 0 ? n : null, p_with_image: (kind === 'video' || kind === 'image') && !!withImage });
 }
 export const REF_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 export const MAX_REF_BYTES = 10 * 1024 * 1024;
@@ -58,6 +64,7 @@ export async function uploadRef(file, { uid = session()?.uid, upload = uploadFil
 export const removeRef = async (path, remove = removeFiles) => { try { if (typeof path === 'string' && /\/ref\//.test(path)) await remove('creations', [path]); } catch { /* suppression facultative */ } };
 export function buildParams(kind, { seconds, lyrics = '', instrumental = true, format = '16:9', imagePath = '' } = {}) {
   const params = { seconds };
+  if (kind === 'image') return { aspect_ratio: IMAGE_FORMATS.includes(format) ? format : '1:1', ...(typeof imagePath === 'string' && imagePath.length > 0 ? { image_path: imagePath } : {}) };
   if (kind === 'music') {
     const t = String(lyrics ?? '').trim();
     if (!instrumental && t) params.lyrics = t.slice(0, 1000); else params.instrumental = true;

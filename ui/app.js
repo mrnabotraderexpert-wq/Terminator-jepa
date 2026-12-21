@@ -4,7 +4,7 @@ import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
-import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen, studioInfo, buildParams, uploadRef, removeRef, checkRefFile } from './gen.js';
+import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen, studioInfo, buildParams, uploadRef, removeRef, checkRefFile, stylePrompt, IMAGE_STYLES } from './gen.js';
 import { overview as creditOverview, buyPack, checkOrder, watchOrder, describeOrder, safeUrl, payUrl as mayaPayUrl, genCost, plural, REASON_LABEL } from './credits.js';
 import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch, adminCatalog, setModelActive, savePrice, renameModel, pricingPatch, savePricingConfig } from './admin.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
@@ -28,7 +28,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
-const APP_VERSION = '0.25.1';
+const APP_VERSION = '0.30.0';
 const MUSIC_RANGE = { min: 5, max: 225, def: 30 };
 const VIDEO_RANGE = { min: 2, max: 6, def: 5 };
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
@@ -276,12 +276,12 @@ function gestionView() {
 
     const [cEn, cEnRow] = toggle('Crédits et paiement MAYA-PAY activés', o.credits.enabled);
     const cName = h('input', { type: 'text', maxlength: 40, value: o.credits.merchant_name }); const cOr = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_orange || '' }); const cMo = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_moov || '' });
-    const cVid = num(o.credits.video_credits, 1); const cMus = num(o.credits.music_credits_per_30s, 1);
+    const cVid = num(o.credits.video_credits, 1); const cMus = num(o.credits.music_credits_per_30s, 1); const cImg = num(o.credits.image_credits ?? '', 1); const cImgRef = num(o.credits.image_ref_credits ?? '', 1);
     const saveC = act(async () => {
-      await setCredits(creditsPatch({ enabled: cEn.checked, name: cName.value, orange: cOr.value, moov: cMo.value, video: cVid.value, music: cMus.value })); flash('Crédits enregistrés.'); load();
+      await setCredits(creditsPatch({ enabled: cEn.checked, name: cName.value, orange: cOr.value, moov: cMo.value, video: cVid.value, music: cMus.value, image: cImg.value, imageRef: cImgRef.value })); flash('Crédits enregistrés.'); load();
     });
     const credPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Crédits et MAYA-PAY'), cEnRow, fld('Nom affiché sur le paiement', cName), fld('Ton numéro Orange Money', cOr), fld('Ton numéro Moov Money', cMo),
-      fld('Coût d’une vidéo (crédits)', cVid), fld('Coût d’une musique, par 30 s (crédits)', cMus),
+      fld('Coût d’une vidéo (crédits)', cVid), fld('Coût d’une musique, par 30 s (crédits)', cMus), fld('Coût d’une image (crédits ; vide = Studio Image indisponible)', cImg), fld('Coût d’une image avec image de référence (crédits ; vide = référence indisponible)', cImgRef),
       h('p', { class: 'note' }, `Ventes confirmées sur 7 jours : ${o.sales_7d_fcfa} FCFA. Les paiements arrivent sur ces numéros.`), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveC }, 'Enregistrer')));
 
     const pId = h('input', { type: 'text', maxlength: 40, placeholder: 'identifiant (ex. standard)' }); const pLab = h('input', { type: 'text', maxlength: 60 });
@@ -380,21 +380,27 @@ function creditsView() {
 
 function genView(kind) {
   if (!session()) return [loginPanel()];
-  const T = kind === 'video'
+  const isImg = kind === 'image';
+  const T = isImg
+    ? { ph: 'Décris l’image (sujet, lumière, ambiance)…', go: 'Demander l’image', dur: { min: 0, max: 0, def: 0 }, note: 'Choisis 1 à 4 variantes (coût total confirmé avant l’envoi). Avec « + Image de référence », l’image est transformée selon ta description (prix différent, affiché avant l’envoi). Le résultat reste dans Fichiers.' }
+    : kind === 'video'
     ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', dur: VIDEO_RANGE, note: 'Choisis la durée de 2 à 6 secondes (génération rapide). Compte quelques minutes par vidéo.' }
     : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', dur: MUSIC_RANGE, note: 'Choisis la durée de 5 secondes à 3 min 45 s. Compte quelques minutes par morceau.' };
   const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
   const secs = h('input', { type: 'number', inputmode: 'numeric', min: T.dur.min, max: T.dur.max, step: 1, value: T.dur.def, 'aria-label': `Durée en secondes (${T.dur.min} à ${T.dur.max})` });
-  const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs);
+  const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs); durLabel.hidden = isImg;
+  const styleSel = h('select', { 'aria-label': 'Style de l’image' }, ...[['libre', 'Style libre'], ['photo', 'Photo réaliste'], ['illustration', 'Illustration'], ['affiche', 'Affiche publicitaire'], ['logo', 'Logo']].map(([v, t]) => h('option', { value: v }, t)));
+  const countSel = h('select', { 'aria-label': 'Nombre d’images' }, ...[1, 2, 3, 4].map((v) => h('option', { value: String(v) }, v === 1 ? '1 image' : `${v} variantes`)));
+  const imgFmt = h('select', { 'aria-label': 'Format de l’image' }, ...[['1:1', 'Carré 1:1 (réseaux sociaux)'], ['16:9', 'Horizontal 16:9'], ['9:16', 'Vertical 9:16 (stories)']].map(([v, t]) => h('option', { value: v }, t)));
   const modelLine = h('p', { class: 'note' });
   const fmt = h('select', { 'aria-label': 'Format de la vidéo' }, ...[['16:9', 'Horizontal 16:9 (YouTube, Facebook)'], ['9:16', 'Vertical 9:16 (TikTok, Reels)'], ['1:1', 'Carré 1:1'], ['auto', 'Comme l’image de départ']].map(([v, t]) => h('option', { value: v, ...(v === 'auto' ? { hidden: '', disabled: '' } : {}) }, t)));
   const instr = h('input', { type: 'checkbox', checked: '' }); const lyr = h('textarea', { rows: 4, maxlength: 1000, placeholder: 'Paroles (facultatif). Structure possible : [Verse], [Chorus]…', 'aria-label': 'Paroles' }); lyr.hidden = true;
   instr.addEventListener('change', () => { lyr.hidden = instr.checked; });
   let refPath = ''; let refBusy = false; let refUrl = '';
   const refInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: '', 'aria-hidden': 'true' });
-  const refAdd = h('button', { type: 'button', class: 'ghost', 'aria-label': 'Ajouter une image de départ' }, '+ Image de départ');
+  const refAdd = h('button', { type: 'button', class: 'ghost', 'aria-label': isImg ? 'Ajouter une image de référence' : 'Ajouter une image de départ' }, isImg ? '+ Image de référence' : '+ Image de départ');
   const refSwap = h('button', { type: 'button', class: 'ghost' }, 'Remplacer'); const refDel = h('button', { type: 'button', class: 'ghost' }, 'Supprimer');
-  const refThumb = h('img', { alt: 'Image de départ choisie', class: 'refthumb' }); const refMsg = h('p', { class: 'note', role: 'status' });
+  const refThumb = h('img', { alt: isImg ? 'Image de référence choisie' : 'Image de départ choisie', class: 'refthumb' }); const refMsg = h('p', { class: 'note', role: 'status' });
   const refBox = h('div', { class: 'btnrow' }, refAdd, refThumb, refSwap, refDel);
   const autoOpt = Array.from(fmt.options).find((o) => o.value === 'auto');
   const syncRef = () => {
@@ -419,12 +425,12 @@ function genView(kind) {
   };
   refInput.addEventListener('change', pickRef);
   refAdd.onclick = () => refInput.click(); refSwap.onclick = () => refInput.click(); refDel.onclick = () => clearRef(true);
-  const extra = kind === 'video' ? [h('label', { class: 'note' }, 'Format :', fmt), refInput, refBox, refMsg] : [h('label', { class: 'opt' }, instr, 'Instrumental (sans paroles)'), lyr];
-  const readSecs = () => { const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
+  const extra = isImg ? [h('label', { class: 'note' }, 'Style :', styleSel), h('label', { class: 'note' }, 'Format :', imgFmt), h('label', { class: 'note' }, 'Nombre d’images :', countSel), refInput, refBox, refMsg] : kind === 'video' ? [h('label', { class: 'note' }, 'Format :', fmt), refInput, refBox, refMsg] : [h('label', { class: 'opt' }, instr, 'Instrumental (sans paroles)'), lyr];
+  const readSecs = () => { if (isImg) return null; const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
   const wallet = h('p', { class: 'note' }); let walletInfo = null;
   let info = null; let infoSeq = 0;
-  const showInfo = () => { modelLine.textContent = info && info.available ? `Modèle : ${info.name}${info.credits ? ` — ${plural(info.credits)} pour cette demande` : ''}.` : ''; };
+  const showInfo = () => { modelLine.textContent = info && info.available ? `Modèle : ${info.name}${info.credits ? ` — ${plural(info.credits)} pour cette demande` : ''}.` : info && isImg ? (refPath ? 'L’image de référence n’est pas disponible pour le moment. Supprime l’image pour générer à partir du texte.' : 'Le Studio Image n’est pas disponible pour le moment.') : ''; if (isImg) go.disabled = !!(info && !info.available); };
   const loadInfo = async () => { const n = ++infoSeq; try { const r = await studioInfo(kind, readSecs(), !!refPath); if (n === infoSeq) { info = r; showInfo(); showWallet(); } } catch { /* l'affichage du prix est facultatif : la demande reste vérifiée par le serveur */ } };
   secs.addEventListener('change', loadInfo); loadInfo();
   const showWallet = () => {
@@ -444,7 +450,7 @@ function genView(kind) {
     watchGen(job.id, { signal: ac.signal, onUpdate: (j) => {
       const d = describeGen(j); msg.textContent = d.text; if (d.pct == null) bar.removeAttribute('value'); else bar.value = d.pct;
       if (d.final) stop.remove();
-      if (j.url) { bar.remove(); holder.append(mediaEl(kind === 'video' ? 'video' : 'audio', j.url, job.prompt || ''), mediaActions(j.url, `terminator-${kind}`)); }
+      if (j.url) { bar.remove(); holder.append(mediaEl(isImg ? 'image' : kind === 'video' ? 'video' : 'audio', j.url, job.prompt || ''), mediaActions(j.url, `terminator-${kind}`)); }
       else if (j.resultUnreachable) { bar.remove(); msg.textContent = 'Terminée. Le lien n’a pas pu être chargé : ouvre Fichiers.'; }
       else if (d.final) bar.remove();
     } }).catch((e) => { msg.textContent = ''; bar.remove(); stop.remove(); err.textContent = e.message; });
@@ -452,16 +458,31 @@ function genView(kind) {
   tracked(kind).forEach(watch);
   go.onclick = async () => {
     const raw = prompt.value.trim(); if (!raw) return; err.textContent = '';
-    const sec = readSecs(); if (sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
-    go.disabled = true;
-    try { const params = buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: fmt.value, imagePath: refPath }); const d = await enqueueGen(kind, raw, params); watch({ id: d.id, prompt: raw }); prompt.value = ''; if (refPath) { refPath = ''; clearRef(false); } if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); } }
-    catch (e) {
-      if (e instanceof TypeError) { try { enqueue({ kind, prompt: raw, params: buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: fmt.value, imagePath: refPath }) }); err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } }
-      else err.textContent = e.message;
+    const sec = readSecs(); if (!isImg && sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
+    const n = isImg ? Math.min(4, Math.max(1, Math.round(Number(countSel.value)) || 1)) : 1;
+    const text = isImg ? stylePrompt(raw, styleSel.value) : raw;
+    const params = buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: isImg ? imgFmt.value : fmt.value, imagePath: refPath });
+    if (n > 1) {
+      const unit = info && info.available && info.credits ? info.credits : 0;
+      const ask = unit ? `Lancer ${n} images : ${plural(unit * n)} au total (${plural(unit)} par image). Chaque image est débitée séparément. Confirmer ?` : `Lancer ${n} images ? Chaque image est débitée séparément. Confirmer ?`;
+      if (!confirm(ask)) return;
     }
-    go.disabled = false;
+    go.disabled = true; let started = 0;
+    for (let i = 0; i < n; i++) {
+      try {
+        const d = await enqueueGen(kind, text, params); watch({ id: d.id, prompt: raw }); started++;
+        if (walletInfo && d.credits_charged > 0) { walletInfo = { ...walletInfo, balance: d.balance }; showWallet(); }
+      } catch (e) {
+        if (e instanceof TypeError) {
+          try { for (let k = started; k < n; k++) enqueue({ kind, prompt: text, params }); started = n; err.textContent = 'Pas de connexion : demande gardée sur ton appareil, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; }
+        } else err.textContent = n > 1 ? `${started} image${started > 1 ? 's' : ''} sur ${n} lancée${started > 1 ? 's' : ''}. ${e.message}` : e.message;
+        break;
+      }
+    }
+    if (started > 0) { prompt.value = ''; if (refPath) { refPath = ''; clearRef(false); } }
+    go.disabled = !!(isImg && info && !info.available);
   };
-  if (kind === 'video') syncRef();
+  if (kind === 'video' || isImg) syncRef();
   return [h('div', { class: 'panel' }, prompt, ...extra, durLabel, modelLine, h('div', { class: 'btnrow' }, go), err, wallet, h('p', { class: 'note' }, T.note)), out];
 }
 
@@ -604,7 +625,7 @@ function marketingView() {
 
 const VIEWS = {
   chat: chatView,
-  image: () => mediaView('image'),
+  image: () => genView('image'),
   musique: () => genView('music'),
   video: () => genView('video'),
   voix: voiceView,
@@ -798,7 +819,7 @@ async function pingServer() {
   try { const r = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY }, signal: c.signal }); net.ok = r.ok; } catch { net.ok = false; }
   clearTimeout(t); dispatchEvent(new CustomEvent('terminator:net')); return net.ok;
 }
-const runJob = (j) => (j.kind === 'video' || j.kind === 'music' ? enqueueGen(j.kind, j.prompt, j.params || {}) : callFunction('hf-image', { kind: j.kind, prompt: j.prompt }));
+const runJob = (j) => (j.kind === 'video' || j.kind === 'music' || j.kind === 'image' ? enqueueGen(j.kind, j.prompt, j.params || {}) : callFunction('hf-image', { kind: j.kind, prompt: j.prompt }));
 const syncQueue = async () => { if (!session() || !pending()) return; await flush(runJob); };
 addEventListener('online', () => pingServer().then(syncQueue));
 addEventListener('offline', () => { net.ok = false; dispatchEvent(new CustomEvent('terminator:net')); });

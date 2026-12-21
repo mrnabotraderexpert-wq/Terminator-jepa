@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeHandler, buildInput, cleanLyrics, pickMediaUrl, extFor, isFalQueueUrl, safeEqual, MODELS, modelFor, refImagePath, VIDEO_FROM_IMAGE } from '../../supabase/functions/gen-paid/core.ts';
+import { makeHandler, buildInput, cleanLyrics, pickMediaUrl, extFor, isFalQueueUrl, safeEqual, MODELS, modelFor, refImagePath, VIDEO_FROM_IMAGE, IMAGE_FROM_IMAGE } from '../../supabase/functions/gen-paid/core.ts';
 
 const JOB = '23463732-240f-4402-bb4e-1a10acaa861e';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -192,4 +192,48 @@ test('fin de génération avec image : le modèle enregistré est image vers vid
   const w = world({ job: { params: { image_path: IMG } } });
   assert.deepEqual(await (await w.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
   assert.equal(w.rpcs.find((r) => r[0] === 'gen_complete')[1].p_model, VIDEO_FROM_IMAGE);
+});
+
+test('image : entrée bornée (1 image, formats ≤ 1 mégapixel), URL et extension de sortie', () => {
+  assert.equal(MODELS.image, 'fal-ai/flux/schnell');
+  const i = buildInput('image', 'un lion', { aspect_ratio: '9:16', num_images: 50, image_size: 'landscape_16_9' });
+  assert.deepEqual(i, { prompt: 'un lion', image_size: 'portrait_16_9', num_inference_steps: 4, num_images: 1, output_format: 'jpeg', enable_safety_checker: true });
+  assert.equal(buildInput('image', 'x', { aspect_ratio: 'bidon' }).image_size, 'square_hd');
+  assert.equal(buildInput('image', 'x', {}).image_size, 'square_hd');
+  assert.equal(pickMediaUrl('image', { images: [{ url: 'https://v3.fal.media/a.jpg' }] }), 'https://v3.fal.media/a.jpg');
+  assert.equal(pickMediaUrl('image', { images: [{ url: 'http://v3.fal.media/a.jpg' }] }), null);
+  assert.equal(pickMediaUrl('image', { video: { url: 'https://a/b.mp4' } }), null);
+  assert.equal(extFor('image', 'https://a/x.png', null), 'png'); assert.equal(extFor('image', 'https://a/x', 'image/webp'), 'webp'); assert.equal(extFor('image', 'https://a/x', null), 'jpg');
+});
+
+test('image : fin de génération enregistre le fichier image et le modèle FLUX', async () => {
+  const w = world({ job: { kind: 'image', params: { aspect_ratio: '1:1' } }, fal: { result: { images: [{ url: 'https://v3.fal.media/f.png' }] }, mediaType: 'image/png' } });
+  assert.deepEqual(await (await w.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
+  const c = w.rpcs.find((r) => r[0] === 'gen_complete')[1];
+  assert.equal(c.p_ext, 'png'); assert.equal(c.p_model, MODELS.image);
+  assert.equal(w.uploads[0].o.contentType, 'image/png');
+});
+
+test('image de référence : modèle Kontext, entrée bornée, format fixé à 1 mégapixel', () => {
+  assert.equal(IMAGE_FROM_IMAGE, 'fal-ai/flux-kontext/dev');
+  assert.equal(modelFor('image', {}), MODELS.image);
+  assert.equal(modelFor('image', { image_path: IMG }), IMAGE_FROM_IMAGE);
+  assert.equal(modelFor('music', { image_path: IMG }), MODELS.music);
+  const u = 'https://p.supabase.co/storage/v1/object/sign/creations/x.jpg?token=T';
+  assert.deepEqual(buildInput('image', 'en aquarelle', { aspect_ratio: '16:9', num_images: 9, image_url: 'https://evil/x' }, u),
+    { prompt: 'en aquarelle', image_url: u, resolution_mode: '16:9', num_inference_steps: 28, guidance_scale: 2.5, num_images: 1, output_format: 'jpeg', enable_safety_checker: true });
+  assert.equal(buildInput('image', 'x', { aspect_ratio: 'auto' }, u).resolution_mode, '1:1');
+  assert.equal(buildInput('image', 'x', { aspect_ratio: 'match_input' }, u).resolution_mode, '1:1');
+});
+
+test('image de référence : lien signé transmis à fal, modèle Kontext, fin enregistrée avec ce modèle', async () => {
+  const w = world({ job: { status: 'queued', provider_ref: null }, reserve: { ok: true, kind: 'image', prompt: 'en aquarelle', params: { aspect_ratio: '1:1', image_path: IMG }, worker_id: 'W' } });
+  assert.deepEqual(await (await w.call({ action: 'submit', job_id: JOB })).json(), { ok: true });
+  const post = w.fetches.find((f) => f.init.method === 'POST');
+  assert.ok(post.url.startsWith('https://queue.fal.run/fal-ai/flux-kontext/dev?'));
+  const body = JSON.parse(post.init.body);
+  assert.ok(body.image_url.includes('/sign/creations/') && body.resolution_mode === '1:1');
+  const w2 = world({ job: { kind: 'image', params: { image_path: IMG } }, fal: { result: { images: [{ url: 'https://v3.fal.media/f.jpg' }] }, mediaType: 'image/jpeg' } });
+  assert.deepEqual(await (await w2.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
+  assert.equal(w2.rpcs.find((r) => r[0] === 'gen_complete')[1].p_model, IMAGE_FROM_IMAGE);
 });

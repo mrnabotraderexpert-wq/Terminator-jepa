@@ -102,6 +102,7 @@ const RPC_MSG = {
   bad_params: 'Options de création invalides.',
   bad_image: 'L’image de départ est introuvable. Choisis-la de nouveau.',
   bad_kind: 'Ce type de création n’est pas pris en charge.',
+  price_not_set: 'Le Studio Image n’est pas encore ouvert : le prix n’est pas configuré.',
   model_off: 'Ce service est momentanément indisponible. Réessaie plus tard.',
   margin_too_low: 'Ce service est momentanément indisponible. Réessaie plus tard.',
   margin_below_min: 'La marge visée ne peut pas être inférieure à la marge minimale.',

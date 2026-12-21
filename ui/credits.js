@@ -84,6 +84,7 @@ export async function watchOrder(orderId, { onUpdate = () => { }, signal, sleep 
 export function genCost(costs, kind, seconds) {
   if (!costs) return null;
   if (kind === 'video') return Number(costs.video) || null;
+  if (kind === 'image') return Number(costs.image) || null;
   const per = Number(costs.music_30s);
   if (!per) return null;
   const s = Number(seconds) > 0 ? Number(seconds) : 20;

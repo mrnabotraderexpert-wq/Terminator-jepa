@@ -38,7 +38,7 @@ test('erreurs de la file : messages publics en français, sans terme technique',
   }
   script = [{ status: 500, body: { message: 'relation "gen_jobs" violates something' } }];
   await assert.rejects(() => gen.enqueueGen('music', 'une mélodie douce'), /Une erreur est survenue/);
-  await assert.rejects(() => gen.enqueueGen('image', 'x'), /pas pris en charge/);
+  await assert.rejects(() => gen.enqueueGen('voice', 'x'), /pas pris en charge/);
 });
 
 test('annulation : toujours une promesse rejetée, jamais une exception synchrone', async () => {
@@ -173,5 +173,26 @@ test('phase 3 : image de départ — paramètres, contrôle du fichier, envoi da
   assert.deepEqual(JSON.parse(lastRpc().opts.body), { p_kind: 'video', p_seconds: 4, p_with_image: true });
   script = [{ body: { available: true, name: 'x', credits: 1 } }];
   await gen.studioInfo('music', 30, true);
+  assert.equal(JSON.parse(lastRpc().opts.body).p_with_image, false);
+});
+
+test('Studio Image : paramètres limités au format, style ajouté au texte, prix sans durée', async () => {
+  const g = await import('../../ui/gen.js');
+  assert.ok(g.KINDS.includes('image'));
+  assert.deepEqual(g.buildParams('image', { format: '9:16', seconds: 5, lyrics: 'x' }), { aspect_ratio: '9:16' });
+  assert.deepEqual(g.buildParams('image', { format: '9:16', seconds: 5, imagePath: 'a/ref/b.jpg' }), { aspect_ratio: '9:16', image_path: 'a/ref/b.jpg' });
+  assert.deepEqual(g.buildParams('image', { format: '4:3' }), { aspect_ratio: '1:1' });
+  assert.equal(g.stylePrompt('un lion', 'libre'), 'un lion');
+  assert.equal(g.stylePrompt('un lion', 'inconnu'), 'un lion');
+  assert.ok(g.stylePrompt('un lion', 'photo').startsWith('un lion, photographie'));
+  assert.ok(g.stylePrompt('x'.repeat(995), 'logo').length <= 1000);
+  script = [{ body: { available: true, name: 'T-Jepa Image', credits: 3 } }];
+  await g.studioInfo('image', 30, false);
+  assert.deepEqual(JSON.parse(lastRpc().opts.body), { p_kind: 'image', p_seconds: null, p_with_image: false });
+  script = [{ body: { available: true, name: 'T-Jepa Image (référence)', credits: 8 } }];
+  await g.studioInfo('image', 30, true);
+  assert.deepEqual(JSON.parse(lastRpc().opts.body), { p_kind: 'image', p_seconds: null, p_with_image: true });
+  script = [{ body: { available: true } }];
+  await g.studioInfo('music', 30, true);
   assert.equal(JSON.parse(lastRpc().opts.body).p_with_image, false);
 });

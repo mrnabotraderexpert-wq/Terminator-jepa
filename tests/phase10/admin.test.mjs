@@ -76,3 +76,19 @@ test('validation d’un paiement à vérifier : identifiant envoyé tel quel', a
   await ad.approveOrder('33333333-3333-4333-8333-333333333333');
   assert.ok(last().url.endsWith('/rpc/admin_order_approve')); assert.deepEqual(body(), { p_order: '33333333-3333-4333-8333-333333333333' });
 });
+
+test('coût d’une image : vide = non configuré (null), sinon entier ≥ 1 ; absent = inchangé', () => {
+  const base = { enabled: false, name: 'X', orange: '', moov: '', video: '10', music: '1' };
+  assert.ok(!('image_credits' in ad.creditsPatch(base)));
+  assert.equal(ad.creditsPatch({ ...base, image: '' }).image_credits, null);
+  assert.equal(ad.creditsPatch({ ...base, image: '3' }).image_credits, 3);
+  for (const bad of ['0', '1.5', '-2', 'abc', '99999']) assert.throws(() => ad.creditsPatch({ ...base, image: bad }), /Coût image invalide/);
+});
+
+test('coût d’une image avec référence : vide = non configuré, sinon entier ≥ 1 ; absent = inchangé', () => {
+  const base = { enabled: false, name: 'X', orange: '', moov: '', video: '10', music: '1' };
+  assert.ok(!('image_ref_credits' in ad.creditsPatch(base)));
+  assert.equal(ad.creditsPatch({ ...base, imageRef: '' }).image_ref_credits, null);
+  assert.equal(ad.creditsPatch({ ...base, imageRef: '8' }).image_ref_credits, 8);
+  for (const bad of ['0', '2.5', '-1', 'x']) assert.throws(() => ad.creditsPatch({ ...base, imageRef: bad }), /Coût image avec référence invalide/);
+});

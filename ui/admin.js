@@ -45,14 +45,17 @@ export function paidPatch({ enabled, mode, budget, video, music }) {
   };
 }
 
-export function creditsPatch({ enabled, name, orange, moov, video, music }) {
+export function creditsPatch({ enabled, name, orange, moov, video, music, image, imageRef }) {
   const n = String(name ?? '').trim();
   if (!n || n.length > 40) throw new Error('Nom marchand invalide (40 caractères max).');
   const digits = (v) => String(v ?? '').replace(/\D/g, '');
   const num = (v, l) => { const d = digits(v); if (d && (d.length < 8 || d.length > 13)) throw new Error(`Numéro ${l} invalide.`); return String(v ?? '').trim(); };
   const o = num(orange, 'Orange'); const m = num(moov, 'Moov');
   if (enabled && !digits(o) && !digits(m)) throw new Error('Renseigne un numéro Orange ou Moov avant d’activer les crédits.');
+  const imageCredits = image === undefined ? undefined : String(image ?? '').trim() === '' ? null : wholeNumber(image, { min: 1, max: 10000, label: 'Coût image' });
   return {
+    ...(imageCredits === undefined ? {} : { image_credits: imageCredits }),
+    ...(imageRef === undefined ? {} : { image_ref_credits: String(imageRef ?? '').trim() === '' ? null : wholeNumber(imageRef, { min: 1, max: 10000, label: 'Coût image avec référence' }) }),
     enabled: !!enabled, merchant_name: n, merchant_orange: o, merchant_moov: m,
     video_credits: wholeNumber(video, { min: 1, max: 10000, label: 'Coût vidéo' }),
     music_credits_per_30s: wholeNumber(music, { min: 1, max: 10000, label: 'Coût musique' }),

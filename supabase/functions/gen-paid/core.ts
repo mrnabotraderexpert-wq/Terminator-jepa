@@ -2,9 +2,11 @@
 export const MODELS = {
   video: "fal-ai/wan/v2.2-5b/text-to-video",
   music: "fal-ai/ace-step",
+  image: "fal-ai/flux/schnell",
 } as const;
 export type Kind = keyof typeof MODELS;
 export const VIDEO_FROM_IMAGE = "fal-ai/wan/v2.2-5b/image-to-video";
+export const IMAGE_FROM_IMAGE = "fal-ai/flux-kontext/dev";
 const REF_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/ref\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
 /** Chemin d'image de départ valide ET situé dans le dossier de l'utilisateur ; sinon null. */
 export function refImagePath(userId: string, params: Record<string, unknown> = {}): string | null {
@@ -12,7 +14,7 @@ export function refImagePath(userId: string, params: Record<string, unknown> = {
   return typeof p === "string" && REF_PATH.test(p) && p.startsWith(`${userId}/ref/`) ? p : null;
 }
 export const modelFor = (kind: Kind, params: Record<string, unknown> = {}): string =>
-  kind === "video" && typeof params.image_path === "string" ? VIDEO_FROM_IMAGE : MODELS[kind];
+  typeof params.image_path === "string" ? (kind === "video" ? VIDEO_FROM_IMAGE : kind === "image" ? IMAGE_FROM_IMAGE : MODELS[kind]) : MODELS[kind];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -29,7 +31,18 @@ export function cleanLyrics(params: Record<string, unknown> = {}): string {
   return t.length > 0 ? t : "[inst]";
 }
 
+/** Formats d'image : tous ≤ 1 mégapixel (facturé 1 mégapixel par fal.ai). */
+export const IMAGE_SIZES: Record<string, string> = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9" };
+
 export function buildInput(kind: Kind, prompt: string, params: Record<string, unknown> = {}, imageUrl?: string) {
+  if (kind === "image") {
+    if (imageUrl) {
+      const ratio = IMAGE_SIZES[String(params.aspect_ratio)] ? String(params.aspect_ratio) : "1:1";
+      return { prompt, image_url: imageUrl, resolution_mode: ratio, num_inference_steps: 28, guidance_scale: 2.5, num_images: 1, output_format: "jpeg", enable_safety_checker: true };
+    }
+    const size = IMAGE_SIZES[String(params.aspect_ratio)] ?? IMAGE_SIZES["1:1"];
+    return { prompt, image_size: size, num_inference_steps: 4, num_images: 1, output_format: "jpeg", enable_safety_checker: true };
+  }
   if (kind === "video") {
     const ratios = imageUrl ? ["auto", "16:9", "9:16", "1:1"] : ["16:9", "9:16", "1:1"];
     const ar = ratios.includes(String(params.aspect_ratio)) ? String(params.aspect_ratio) : imageUrl ? "auto" : "16:9";
@@ -47,19 +60,20 @@ export function buildInput(kind: Kind, prompt: string, params: Record<string, un
 }
 
 export function pickMediaUrl(kind: Kind, res: any): string | null {
-  const u = kind === "video" ? res?.video?.url : res?.audio?.url;
+  const u = kind === "video" ? res?.video?.url : kind === "image" ? res?.images?.[0]?.url : res?.audio?.url;
   return typeof u === "string" && /^https:\/\//i.test(u) ? u : null;
 }
 
-export function extFor(kind: Kind, url: string, contentType: string | null): "mp4" | "webm" | "mp3" | "wav" | "ogg" {
+export function extFor(kind: Kind, url: string, contentType: string | null): "mp4" | "webm" | "mp3" | "wav" | "ogg" | "png" | "jpg" | "webp" {
   const ct = (contentType ?? "").toLowerCase();
   const path = (() => { try { return new URL(url).pathname.toLowerCase(); } catch { return ""; } })();
+  if (kind === "image") return ct.includes("png") || path.endsWith(".png") ? "png" : ct.includes("webp") || path.endsWith(".webp") ? "webp" : "jpg";
   if (kind === "video") return ct.includes("webm") || path.endsWith(".webm") ? "webm" : "mp4";
   if (ct.includes("mpeg") || ct.includes("mp3") || path.endsWith(".mp3")) return "mp3";
   if (ct.includes("ogg") || path.endsWith(".ogg")) return "ogg";
   return "wav";
 }
-export const MIME: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg" };
+export const MIME: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 
 export const isFalQueueUrl = (u: unknown) => {
   try { const x = new URL(String(u)); return x.protocol === "https:" && x.hostname === "queue.fal.run"; } catch { return false; }
