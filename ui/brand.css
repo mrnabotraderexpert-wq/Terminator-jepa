@@ -17,3 +17,12 @@ nav a{min-height:56px;padding:7px 3px;color:#9695aa;font-size:.7rem;font-weight:
 @media(min-width:560px){.quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.welcome-card{min-height:200px}.welcome-symbol{right:30px}}
 @media(prefers-reduced-motion:reduce){.boot-orbit,.boot-globe,.boot-mark,.boot-scan{animation:none!important}.boot-mark{opacity:1}}
 [data-motion=off] .boot-orbit,[data-motion=off] .boot-globe,[data-motion=off] .boot-mark,[data-motion=off] .boot-scan{animation:none!important}
+
+.holo-head.home{flex-direction:column;align-items:center}
+.holo-head.home h1{text-align:center;margin:0}
+.holo-head.home .brain-wrap.big{width:100%;margin:0 auto;padding-bottom:0}
+.holo-head.home .brain-wrap.big::after{display:none}
+.holo-head.home canvas.brain.big{max-height:160px;width:auto}
+.adm{margin:0 0 10px}.adm>summary{cursor:pointer;padding:14px 16px;border:1px solid rgba(139,92,246,.35);border-radius:14px;font-weight:700}.adm[open]>summary{margin-bottom:8px}
+.holo-head.home .brain-label{align-self:center;text-align:center;width:auto;margin:6px 0 0}
+.holo-head.home .brain-wrap.big .brain-label{display:block;width:100%;text-align:center;align-self:center}

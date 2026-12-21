@@ -5,7 +5,12 @@ import { rpc, signedUrl, callFunction, uploadFile, removeFiles, session } from '
 const KEY = 'terminator.genjobs';
 const TERMINAL = new Set(['done', 'failed', 'cancelled', 'expired']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const KINDS = ['video', 'music', 'image'];
+export const KINDS = ['video', 'music', 'image', 'voice', 'avatar'];
+// Voix, émotions et langues documentées par le fournisseur pour le modèle vocal (fiche du modèle, 21/12/2026).
+export const VOICES = [['Wise_Woman', 'Sage (femme)'], ['Calm_Woman', 'Calme (femme)'], ['Inspirational_girl', 'Inspirante (jeune femme)'], ['Lively_Girl', 'Vive (jeune femme)'], ['Lovely_Girl', 'Douce (jeune femme)'], ['Sweet_Girl_2', 'Suave (jeune femme)'], ['Exuberant_Girl', 'Exubérante (jeune femme)'], ['Abbess', 'Abbesse (femme)'], ['Friendly_Person', 'Amicale'], ['Deep_Voice_Man', 'Grave (homme)'], ['Casual_Guy', 'Décontracté (homme)'], ['Patient_Man', 'Patient (homme)'], ['Determined_Man', 'Déterminé (homme)'], ['Elegant_Man', 'Élégant (homme)'], ['Young_Knight', 'Jeune chevalier (homme)'], ['Decent_Boy', 'Garçon'], ['Imposing_Manner', 'Imposant']];
+export const VOICE_EMOTIONS = [['', 'Naturelle'], ['happy', 'Joyeuse'], ['sad', 'Triste'], ['angry', 'En colère'], ['fearful', 'Craintive'], ['surprised', 'Surprise'], ['disgusted', 'Dégoûtée'], ['neutral', 'Neutre']];
+export const VOICE_LANGUAGES = [['auto', 'Détection automatique'], ['French', 'Français'], ['English', 'Anglais'], ['Spanish', 'Espagnol'], ['Portuguese', 'Portugais'], ['German', 'Allemand'], ['Italian', 'Italien'], ['Arabic', 'Arabe'], ['Turkish', 'Turc'], ['Dutch', 'Néerlandais'], ['Russian', 'Russe'], ['Japanese', 'Japonais'], ['Korean', 'Coréen'], ['Hindi', 'Hindi'], ['Indonesian', 'Indonésien'], ['Vietnamese', 'Vietnamien'], ['Chinese', 'Chinois']];
+export const MAX_VOICE_CHARS = 5000;
 export const IMAGE_FORMATS = ['1:1', '16:9', '9:16'];
 export const IMAGE_STYLES = { libre: '', photo: 'photographie réaliste, haute qualité, éclairage naturel', illustration: 'illustration numérique détaillée', affiche: 'affiche publicitaire professionnelle, composition graphique forte', logo: 'logo vectoriel simple, fond uni, formes nettes' };
 export function stylePrompt(prompt, style) {
@@ -40,8 +45,12 @@ export async function cancelGen(id) {
   untrack(id);
   return r;
 }
-export async function studioInfo(kind, seconds, withImage = false) {
+export async function studioInfo(kind, seconds, withImage = false, chars = null) {
   if (!KINDS.includes(kind)) return null;
+  if (kind === 'voice') {
+    const c = Math.round(Number(chars));
+    return rpc('ai_studio_info', { p_kind: 'voice', p_seconds: null, p_with_image: false, p_chars: Number.isFinite(c) && c > 0 ? Math.min(MAX_VOICE_CHARS, c) : null });
+  }
   const n = kind === 'image' ? NaN : Number(seconds);
   return rpc('ai_studio_info', { p_kind: kind, p_seconds: Number.isFinite(n) && n > 0 ? n : null, p_with_image: (kind === 'video' || kind === 'image') && !!withImage });
 }
@@ -62,7 +71,15 @@ export async function uploadRef(file, { uid = session()?.uid, upload = uploadFil
   return path;
 }
 export const removeRef = async (path, remove = removeFiles) => { try { if (typeof path === 'string' && /\/ref\//.test(path)) await remove('creations', [path]); } catch { /* suppression facultative */ } };
-export function buildParams(kind, { seconds, lyrics = '', instrumental = true, format = '16:9', imagePath = '' } = {}) {
+export function buildParams(kind, { seconds, lyrics = '', instrumental = true, format = '16:9', imagePath = '', voiceId = '', speed = 1, emotion = '', language = 'auto' } = {}) {
+  if (kind === 'voice') {
+    const params = {};
+    if (VOICES.some(([v]) => v === voiceId)) params.voice_id = voiceId;
+    const sp = Math.round(Number(speed) * 10) / 10; if (Number.isFinite(sp) && sp >= 0.5 && sp <= 2 && sp !== 1) params.speed = sp;
+    if (VOICE_EMOTIONS.some(([v]) => v && v === emotion)) params.emotion = emotion;
+    if (VOICE_LANGUAGES.some(([v]) => v === language) && language !== 'auto') params.language = language;
+    return params;
+  }
   const params = { seconds };
   if (kind === 'image') return { aspect_ratio: IMAGE_FORMATS.includes(format) ? format : '1:1', ...(typeof imagePath === 'string' && imagePath.length > 0 ? { image_path: imagePath } : {}) };
   if (kind === 'music') {

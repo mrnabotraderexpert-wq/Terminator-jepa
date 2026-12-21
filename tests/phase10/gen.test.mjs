@@ -38,7 +38,7 @@ test('erreurs de la file : messages publics en français, sans terme technique',
   }
   script = [{ status: 500, body: { message: 'relation "gen_jobs" violates something' } }];
   await assert.rejects(() => gen.enqueueGen('music', 'une mélodie douce'), /Une erreur est survenue/);
-  await assert.rejects(() => gen.enqueueGen('voice', 'x'), /pas pris en charge/);
+  await assert.rejects(() => gen.enqueueGen('hologramme', 'x'), /pas pris en charge/);
 });
 
 test('annulation : toujours une promesse rejetée, jamais une exception synchrone', async () => {
@@ -195,4 +195,24 @@ test('Studio Image : paramètres limités au format, style ajouté au texte, pri
   script = [{ body: { available: true } }];
   await g.studioInfo('music', 30, true);
   assert.equal(JSON.parse(lastRpc().opts.body).p_with_image, false);
+});
+
+test('Studio Voix : paramètres limités aux réglages documentés, prix selon le nombre de caractères', async () => {
+  const g = await import('../../ui/gen.js');
+  assert.ok(g.KINDS.includes('voice'));
+  assert.deepEqual(g.buildParams('voice', {}), {});
+  assert.deepEqual(g.buildParams('voice', { voiceId: 'Calm_Woman', speed: '1.3', emotion: 'happy', language: 'French' }), { voice_id: 'Calm_Woman', speed: 1.3, emotion: 'happy', language: 'French' });
+  assert.deepEqual(g.buildParams('voice', { voiceId: 'Pirate', speed: 9, emotion: 'rage', language: 'Bambara', seconds: 5, imagePath: 'a/ref/b.jpg' }), {});
+  assert.deepEqual(g.buildParams('voice', { voiceId: 'Deep_Voice_Man', speed: 1, emotion: '', language: 'auto' }), { voice_id: 'Deep_Voice_Man' });
+  assert.ok(!g.VOICE_LANGUAGES.some(([v]) => /bambara|songhai|sonrhai/i.test(v)));
+  assert.equal(g.VOICES.length, 17);
+  script = [{ body: { available: true, name: 'T-Jepa Voix', credits: 90 } }];
+  await g.studioInfo('voice', 30, true, 400);
+  assert.deepEqual(JSON.parse(lastRpc().opts.body), { p_kind: 'voice', p_seconds: null, p_with_image: false, p_chars: 400 });
+  script = [{ body: { available: true } }];
+  await g.studioInfo('voice', null, false, 999999);
+  assert.equal(JSON.parse(lastRpc().opts.body).p_chars, 5000);
+  script = [{ body: { available: true } }];
+  await g.studioInfo('voice', null, false, 0);
+  assert.equal(JSON.parse(lastRpc().opts.body).p_chars, null);
 });

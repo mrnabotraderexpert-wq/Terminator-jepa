@@ -62,3 +62,7 @@ a.btnlink { display: flex; align-items: center; justify-content: center; min-hei
 .fld { display: block; margin: 8px 0; } .fld small { display: block; color: var(--mut); margin-bottom: 2px; }
 .packrow { display: flex; justify-content: space-between; gap: 10px; align-items: center; width: 100%; min-height: 44px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--txt); font: inherit; text-align: left; }
 .packrow.off { opacity: .55; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: none; }
+.chips .chip { flex: none; min-height: 44px; margin: 0; padding: 0 16px; background: transparent; font: inherit; cursor: pointer; }
+.chips .chip.on { background: linear-gradient(135deg, #00b8d9, #6a4cff); border-color: transparent; color: #fff; font-weight: 700; }
+.chips .chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }

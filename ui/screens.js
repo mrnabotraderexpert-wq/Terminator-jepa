@@ -19,7 +19,7 @@ export const SCREENS = [
   { id: 'tableau',    titre: 'Tableau de bord',         icone: '▥' },
   { id: 'fichiers', court: 'Bibliothèque', titre: 'Ma bibliothèque',   icone: '▤' },
   { id: 'credits', court: 'Crédits', titre: 'Crédits', icone: '◎' },
-  { id: 'gestion', court: 'Gestion', titre: 'Gestion payante', icone: '⚙' },
+  { id: 'gestion', court: 'Gestion', titre: 'Administration', icone: '⚙' },
   { id: 'plus',       titre: 'Toutes les fonctions',    icone: '▦' },
   { id: 'apropos',    titre: 'À propos et limites',     icone: 'ⓘ' },
 ];

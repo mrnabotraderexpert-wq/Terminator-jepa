@@ -237,3 +237,32 @@ test('image de référence : lien signé transmis à fal, modèle Kontext, fin e
   assert.deepEqual(await (await w2.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
   assert.equal(w2.rpcs.find((r) => r[0] === 'gen_complete')[1].p_model, IMAGE_FROM_IMAGE);
 });
+
+test('voix : entrée bornée, voix/émotion/langue hors liste ignorées, texte limité à 5 000 caractères', () => {
+  const b = buildInput('voice', 'Bonjour à tous', { voice_id: 'Calm_Woman', speed: 1.3, emotion: 'happy', language: 'French' });
+  assert.deepEqual(b, { text: 'Bonjour à tous', voice_setting: { voice_id: 'Calm_Woman', speed: 1.3, emotion: 'happy' }, language_boost: 'French', output_format: 'url', enable_safety_checker: true });
+  const d = buildInput('voice', 'x', { voice_id: 'Hacker', speed: 99, emotion: 'furieux', language: 'Bambara' });
+  assert.deepEqual(d.voice_setting, { voice_id: 'Wise_Woman', speed: 2 }); assert.equal(d.language_boost, 'auto');
+  assert.equal(buildInput('voice', 'x', { speed: 0 }).voice_setting.speed, 0.5);
+  assert.equal(buildInput('voice', 'x', {}).voice_setting.speed, 1);
+  assert.equal(buildInput('voice', 'a'.repeat(6000), {}).text.length, 5000);
+  assert.ok(!('emotion' in buildInput('voice', 'x', {}).voice_setting));
+});
+
+test('voix : modèle MiniMax Speech-02 HD, audio récupéré, fin enregistrée avec ce modèle', async () => {
+  assert.equal(MODELS.voice, 'fal-ai/minimax/speech-02-hd'); assert.equal(modelFor('voice', {}), MODELS.voice);
+  assert.equal(pickMediaUrl('voice', { audio: { url: 'https://v3.fal.media/s.mp3' }, duration_ms: 1200 }), 'https://v3.fal.media/s.mp3');
+  assert.equal(pickMediaUrl('voice', { audio: { url: 'http://x/s.mp3' } }), null);
+  assert.equal(extFor('voice', 'https://v3.fal.media/s.mp3', 'audio/mpeg'), 'mp3');
+  const w = world({ job: { status: 'queued', provider_ref: null, kind: 'voice' }, reserve: { ok: true, kind: 'voice', prompt: 'Bonjour', params: { voice_id: 'Deep_Voice_Man', chars: 7 }, worker_id: 'W' } });
+  assert.deepEqual(await (await w.call({ action: 'submit', job_id: JOB })).json(), { ok: true });
+  const post = w.fetches.find((f) => f.init.method === 'POST');
+  assert.ok(post.url.startsWith('https://queue.fal.run/fal-ai/minimax/speech-02-hd?fal_webhook='));
+  const body = JSON.parse(post.init.body);
+  assert.equal(body.text, 'Bonjour'); assert.equal(body.voice_setting.voice_id, 'Deep_Voice_Man'); assert.equal(body.output_format, 'url');
+  const w2 = world({ job: { kind: 'voice' }, fal: { result: { audio: { url: 'https://v3.fal.media/s.mp3' }, duration_ms: 900 }, mediaType: 'audio/mpeg' } });
+  assert.deepEqual(await (await w2.call({ action: 'check', job_id: JOB })).json(), { state: 'done' });
+  const c = w2.rpcs.find((r) => r[0] === 'gen_complete')[1];
+  assert.equal(c.p_ext, 'mp3'); assert.equal(c.p_model, MODELS.voice);
+  assert.equal(w2.uploads[0].p, `${USER}/${JOB}.mp3`);
+});

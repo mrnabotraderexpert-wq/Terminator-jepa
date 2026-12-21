@@ -1,3 +1,36 @@
+## 0.36.0 — Images offertes (Worker)
+- 4 images par 24 h sur /api/image, décompte en base ; déploiement du Worker requis.
+
+## 0.35.0 — Bonus musique quotidien
+- Décompte côté serveur, plafond global 0,50 $/jour, carte sur l’accueil.
+
+## 0.34.0 — Accueil et administration rangés
+- Globe recentré sous le titre ; réglages admin obsolètes retirés ; sections repliables.
+
+## 0.33.0 — Studio Avatar
+- Portrait + audio (30 s max) vers vidéo parlante, Kling AI Avatar v2 Standard (0,0562 $/s), payé en crédits.
+- Migration 20261221070000 non testée sur PostgreSQL ; aucun appel fal.ai réel.
+
+## 0.32.0 — Studio Voix payant (fal.ai, MiniMax Speech-02 HD)
+- Le Studio Voix n'utilise plus Hugging Face : il passe par la file payante existante (crédits, réservation, remboursement idempotent, plafonds du jour). Aucun second système de portefeuille.
+- Modèle : `fal-ai/minimax/speech-02-hd`, 0,10 $ par 1 000 caractères (fiche fal.ai, 21/12/2026 ; une page tierce indique 0,05 $, non retenu). Prix calculé par tranche de 1 000 caractères entamée (prudent), coût confirmé avant l'envoi.
+- Réglages proposés = ceux documentés par fal.ai : 17 voix, vitesse 0,5–2, émotion, langue (dont le français). Texte limité à 5 000 caractères. Le nombre de caractères est mesuré par le serveur, jamais lu depuis le client.
+- Migration `20261221060000_voice_studio.sql` : type « voice » (gen_jobs, gen_limits, gen_paid_log, generations), `gen_enqueue`, `gen_paid_reserve`, `credit_cost`, `ai_studio_info` (nouveau paramètre `p_chars`). La contrainte de longueur de prompt de gen_jobs/generations est remplacée par ≤ 5 000.
+- NON proposé : bambara et sonrhai/songhaï (aucune confirmation chez fal.ai), clonage vocal (profil + consentement conservés ; synthèse clonée toujours « non disponible » faute de modèle vérifié par un essai réel).
+- NON vérifié par un appel réel : le français et l'émotion sur ce modèle (présents dans le schéma fal.ai), la durée de génération, la taille réelle des fichiers. Migration à appliquer sur Supabase et gen-paid à redéployer avant usage.
+- Tests : 181 automatiques (dont 3 nouveaux UI/adaptateur) + tests/sql/voice_studio.sql rejoué sur PostgreSQL 16 avec schéma minimal reconstitué.
+
+## 0.31.1 — Diagnostic de l’envoi à fal.ai (gen-paid v9, déployée le 2026-12-21)
+- gen-paid : un échec d'envoi à fal.ai est désormais noté dans les journaux serveur avec un code court (fal_401, fal_not_configured…), sans clé ni contenu. Aucun changement de comportement pour l'utilisateur.
+- Déployée en production (verify_jwt inchangé : désactivé, comme la v8).
+
+## 0.31.0 — Phase 7 : Télécharger, Partager et bibliothèque (Renommer, Supprimer, filtres)
+- Télécharger : le fichier est récupéré puis enregistré avec un vrai nom et la bonne extension (png, mp4, mp3…), au lieu d'un simple lien qui expire en 1 h.
+- Partager : envoie le fichier lui-même quand l'appareil le permet ; sinon un message l'indique (plus de lien temporaire partagé).
+- Page Fichiers : filtres Tout / Images / Vidéos / Musiques / Voix, nom affiché (titre choisi, sinon début de la description), Renommer, Supprimer avec confirmation.
+- Base : migration 20261221050000_generations_rename (colonne title ≤ 80 caractères ; seule cette colonne est modifiable, sur ses propres lignes).
+- Tests : library.test.mjs (6) + files_browser.py (filtre, téléchargement, renommer, refus, suppression).
+
 ## 0.30.0 — Phase 6 : variantes multiples dans le Studio Image
 
 - Studio Image : choix du **nombre d'images** (1 à 4 variantes). Pour 2 variantes ou plus, l'application affiche le **coût total en crédits** (prix unitaire affiché × nombre) et demande une confirmation avant tout envoi ; refus = rien n'est lancé, le texte reste en place.

@@ -1,6 +1,7 @@
 import { HttpError, readJson, json } from '../lib/http.js';
 import { assertFree } from '../lib/services.js';
 import { assertQuota, record } from '../lib/limits.js';
+import { claimImage, releaseImage } from '../lib/bonus.js';
 import { b64ToBytes, sniff, storeAndSign } from '../lib/storage.js';
 
 const PROVIDER = 'workers-ai';
@@ -37,9 +38,16 @@ export async function image(request, env, user) {
   if (!Number.isInteger(steps) || steps < 1 || steps > 8) throw new HttpError(400, 'invalid_input', 'steps doit être un entier de 1 à 8.');
   await assertQuota(env, user, PROVIDER);
   const model = env.AI_IMAGE_MODEL;
-  const out = await runAI(env, model, { prompt, steps });
-  const bytes = b64ToBytes(out?.image);
-  const file = await storeAndSign(env, user, bytes, ['image/jpeg', 'image/png', 'image/webp']);
+  const admin = String(env.ADMIN_USER_IDS || '').split(',').map((x) => x.trim()).includes(user.id);
+  const claim = admin ? null : await claimImage(env, user.id);
+  let file;
+  try {
+    const out = await runAI(env, model, { prompt, steps });
+    file = await storeAndSign(env, user, b64ToBytes(out?.image), ['image/jpeg', 'image/png', 'image/webp']);
+  } catch (e) {
+    if (claim) await releaseImage(env, claim); // un échec ne consomme pas le bonus
+    throw e;
+  }
   const recorded = await record(env, [
     ['api_usage', { user_id: user.id, provider: PROVIDER, model, ok: true }],
     ['generations', { id: file.id, user_id: user.id, kind: 'image', prompt, model, status: 'done', storage_path: file.path }],

@@ -1,7 +1,7 @@
-const CACHE = 'terminator-ui-v0.30.0';
+const CACHE = 'terminator-ui-v0.36.0';
 const FILES = ['./', 'index.html', 'app.css', 'holo.css', 'brand.css', 'app.js', 'router.js', 'screens.js', 'config.js', 'api.js', 'gen.js', 'credits.js', 'admin.js', 'manifest.webmanifest',
   'motion/index.js', 'motion/profile.js', 'motion/governor.js', 'motion/tokens.json', 'motion/motion.css',
-  'viz/brain.js', 'viz/robot.js', 'queue.js', 'voice.js', 'history.js', 'montage.js', 'viz/agents.js', 'automation.js',
+  'viz/brain.js', 'viz/robot.js', 'queue.js', 'voice.js', 'history.js', 'montage.js', 'library.js', 'avatar.js', 'bonus.js', 'viz/agents.js', 'automation.js',
   'icons/chat.svg', 'icons/image.svg', 'icons/video.svg', 'icons/voix.svg', 'icons/musique.svg', 'icons/montage.svg', 'icons/agents.svg', 'icons/recherche.svg', 'icons/plus.svg', 'icons/home.svg', 'icons/history.svg', 'icons/files.svg', 'icons/settings.svg', 'icons/user.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

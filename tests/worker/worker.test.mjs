@@ -37,6 +37,8 @@ beforeEach(() => {
   console.log = (...a) => logs.push(a.join(' ')); console.error = (...a) => logs.push(a.join(' '));
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url); calls.push({ url, opts });
+    if (url.endsWith('/rpc/bonus_claim_image')) return Response.json(upstream.bonus ?? { ok: true, id: 'claim-1' });
+    if (url.endsWith('/rpc/bonus_release_image')) return new Response(null, { status: 204 });
     if (url.endsWith('/auth/v1/user')) return opts.headers.Authorization === `Bearer ${JWT}` ? Response.json({ id: 'user-1', email: 'a@b.c' }) : new Response('{}', { status: 401 });
     if (url.includes('/rest/v1/api_usage') && opts.method === 'HEAD') return new Response(null, { status: 206, headers: { 'Content-Range': `0-0/${upstream.used ?? 0}` } });
     if (url.includes('/storage/v1/object/sign/')) return Response.json({ signedURL: '/object/sign/creations/x?token=t' });
@@ -138,15 +140,29 @@ test('image : chemin complet (quota lu, modèle, stockage au nom de l’utilisat
   const up = calls.find((c) => c.url.includes('/storage/v1/object/creations/'));
   assert.equal(up.opts.headers.Authorization, `Bearer ${JWT}`);
   assert.ok(!JSON.stringify(d).includes(SECRET));
-  const rec = calls.filter((c) => c.url.includes('/rest/v1/') && c.opts.method === 'POST');
+  const rec = calls.filter((c) => c.url.includes('/rest/v1/') && !c.url.includes('/rpc/') && c.opts.method === 'POST');
   assert.equal(rec.length, 2);
   assert.ok(rec.every((c) => c.opts.headers.Authorization === `Bearer ${SECRET}`));
 });
 
-test('image sans secret service_role : fonctionne, usage_recorded=false (aucune fausse écriture)', async () => {
-  const d = await (await call(req('/api/image', { body: { prompt: 'x' } }))).json();
-  assert.equal(d.usage_recorded, false);
-  assert.ok(!calls.some((c) => c.url.includes('/rest/v1/') && c.opts.method === 'POST'));
+test('image sans secret service_role : refusée (le bonus ne peut pas être décompté), modèle non appelé', async () => {
+  let ran = false;
+  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ AI: { run: async () => { ran = true; return { image: jpeg }; } } }));
+  assert.equal(res.status, 503);
+  assert.equal(ran, false);
+});
+
+test('bonus images utilisé : 429, modèle non appelé', async () => {
+  upstream.bonus = { ok: false, reason: 'bonus_used' };
+  let ran = false;
+  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET, AI: { run: async () => { ran = true; return { image: jpeg }; } } }));
+  assert.equal((await res.json()).code, 'bonus_used');
+  assert.equal(ran, false);
+});
+
+test('échec de génération : le bonus image est rendu', async () => {
+  await call(req('/api/image', { body: { prompt: 'x' } }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET, AI: { run: async () => { throw new Error('panne'); } } }));
+  assert.ok(calls.some((c) => c.url.endsWith('/rpc/bonus_release_image')));
 });
 
 test('image : validation (prompt, steps)', async () => {
@@ -173,7 +189,7 @@ test('quota illisible : échec fermé (503), modèle non appelé', async () => {
 });
 
 test('quota gratuit Workers AI épuisé : message clair, 429, aucune facturation promise', async () => {
-  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ AI: { run: async () => { throw new Error('you have used up your daily free allocation of 10,000 neurons'); } } }));
+  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET, AI: { run: async () => { throw new Error('you have used up your daily free allocation of 10,000 neurons'); } } }));
   const d = await res.json();
   assert.equal(res.status, 429);
   assert.equal(d.code, 'free_quota_exhausted');
@@ -187,7 +203,7 @@ test('erreur interne du modèle : 503 générique, détail non divulgué', async
 });
 
 test('sortie du fournisseur invalide (pas une image) : refusée, rien stocké', async () => {
-  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ AI: { run: async () => ({ image: Buffer.from('<script>alert(1)</script>').toString('base64') }) } }));
+  const res = await call(req('/api/image', { body: { prompt: 'x' } }), env({ SUPABASE_SERVICE_ROLE_KEY: SECRET, AI: { run: async () => ({ image: Buffer.from('<script>alert(1)</script>').toString('base64') }) } }));
   assert.equal(res.status, 502);
   assert.ok(!calls.some((c) => c.url.includes('/storage/v1/object/creations/')));
 });

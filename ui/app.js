@@ -4,14 +4,17 @@ import { SCREENS, NAV } from './screens.js';
 import { parseHash, getScreen } from './router.js';
 import { enqueue, flush, pending } from './queue.js';
 import { renderSlideshow } from './montage.js';
-import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen, studioInfo, buildParams, uploadRef, removeRef, checkRefFile, stylePrompt, IMAGE_STYLES } from './gen.js';
+import { enqueueGen, cancelGen, watchGen, tracked, describe as describeGen, studioInfo, buildParams, VOICES, VOICE_EMOTIONS, VOICE_LANGUAGES, MAX_VOICE_CHARS, uploadRef, removeRef, checkRefFile, stylePrompt, IMAGE_STYLES } from './gen.js';
 import { overview as creditOverview, buyPack, checkOrder, watchOrder, describeOrder, safeUrl, payUrl as mayaPayUrl, genCost, plural, REASON_LABEL } from './credits.js';
 import { isAdmin, adminOverview, setPaid, setCredits, approveOrder, savePack, grantByEmail, paidPatch, creditsPatch, adminCatalog, setModelActive, savePrice, renameModel, pricingPatch, savePricingConfig } from './admin.js';
 import { drawBrain, brainState, setBrain, BRAIN_STATES, trackBrain } from './viz/brain.js';
 import { createRobot } from './viz/robot.js';
 import { drawAgents } from './viz/agents.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { bonusCard, bonusStatus, offered } from './bonus.js';
+import { avatarView } from './avatar.js';
 import { startRecording, micSupported } from './voice.js';
+import { KIND_LABEL, FILTERS, checkTitle, displayTitle, fileName, extFor, filterRows, canShareFile } from './library.js';
 import { cleanTerm, convPath, msgSearchPath, isUuid, toChatLog } from './history.js';
 import { session, signIn, signUp, signOut, callFunction, adminStatus, worker, isSupabaseUrl, rest, rpc, uploadFile, removeFiles, signedUrl } from './api.js';
 import { STATE, EVERY, START, everyLabel, clip, canCancel, canDecide, failLabel, autoError, SCHEDULE_STATUS, CONNECTORS, ACTION_LABEL, ACTION_DOT, actionKey, canApproveAction, canSendAction, canCancelAction, actionPreview, actionFail, buildActionParams, actionSummary } from './automation.js';
@@ -28,7 +31,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) el.append(kid?.nodeType ? kid : document.createTextNode(String(kid ?? '')));
   return el;
 };
-const APP_VERSION = '0.30.0';
+const APP_VERSION = '0.36.0';
 const MUSIC_RANGE = { min: 5, max: 225, def: 30 };
 const VIDEO_RANGE = { min: 2, max: 6, def: 5 };
 const LABELS = { attente: 'En attente', preparation: 'Préparation', cours: 'En cours', validation: 'Validation requise', terminee: 'Terminée', echouee: 'Échec', annulee: 'Annulée' };
@@ -116,7 +119,7 @@ function chatView() {
   const err = h('p', { class: 'err', role: 'alert' });
   const input = h('textarea', { rows: 1, maxlength: 8000, placeholder: 'Écrire un message…', 'aria-label': 'Message' });
   const toEnd = () => requestAnimationFrame(() => { const m = document.querySelector('#main'); m?.scrollTo?.(0, m.scrollHeight); });
-  const paint = () => { box.replaceChildren(...chatLog.map((m) => h('div', { class: `msg ${m.role}${m.media ? ' has-media' : ''}` }, m.text, m.media ? mediaEl(m.media.kind, m.media.url, m.text) : '', m.media ? mediaActions(m.media.url, 'terminator-chat') : '', m.role === 'ai' && !m.media ? msgTools(m) : (m.role === 'user' && !m.text.startsWith('📎') && !m.text.startsWith('Image :') ? h('div', { class: 'acts' }, remember(m)) : '')))); box.querySelectorAll('img.gen').forEach((i) => i.addEventListener('load', toEnd, { once: true })); };
+  const paint = () => { box.replaceChildren(...chatLog.map((m) => h('div', { class: `msg ${m.role}${m.media ? ' has-media' : ''}` }, m.text, m.media ? mediaEl(m.media.kind, m.media.url, m.text) : '', m.media ? mediaActions(m.media.url, 'terminator-chat', m.media.kind) : '', m.role === 'ai' && !m.media ? msgTools(m) : (m.role === 'user' && !m.text.startsWith('📎') && !m.text.startsWith('Image :') ? h('div', { class: 'acts' }, remember(m)) : '')))); box.querySelectorAll('img.gen').forEach((i) => i.addEventListener('load', toEnd, { once: true })); };
   const remember = (m) => {
     const b = h('button', { type: 'button', class: 'abtn', 'aria-label': 'Retenir ce message dans la mémoire' }, 'Retenir');
     b.onclick = async () => {
@@ -238,11 +241,11 @@ function mediaView(kind) {
     try {
       const d = await callFunction('hf-image', { kind, prompt: p });
       if (!isSupabaseUrl(d.url)) throw new Error('Réponse sans fichier valide.');
-      out.replaceChildren(mediaEl(kind === 'tts' || kind === 'music' ? 'audio' : kind, d.url, p), mediaActions(d.url, `terminator-${kind}`));
+      out.replaceChildren(mediaEl(kind === 'tts' || kind === 'music' ? 'audio' : kind, d.url, p), mediaActions(d.url, `terminator-${kind}`, kind === 'tts' ? 'voice' : kind));
     } catch (e) { out.replaceChildren(); if (e instanceof TypeError) { try { enqueue({ kind, prompt: p }); err.textContent = 'Connexion perdue : demande gardée, elle sera envoyée au retour du réseau.'; } catch (q) { err.textContent = q.message; } } else err.textContent = e.message; }
     go.disabled = false;
   };
-  const thumbs = kind === 'image' ? recentThumbs((u, t) => out.replaceChildren(mediaEl('image', u, t), mediaActions(u, 'terminator-image'))) : '';
+  const thumbs = kind === 'image' ? recentThumbs((u, t) => out.replaceChildren(mediaEl('image', u, t), mediaActions(u, 'terminator-image', 'image'))) : '';
   return [h('div', { class: 'panel promptbox' }, prompt, style, err), out, thumbs, h('div', { class: 'btnrow gorow' }, go)];
 }
 
@@ -263,25 +266,23 @@ function gestionView() {
   };
   const paint = (o, cat) => {
     const [pEn, pEnRow] = toggle('Génération rapide payante activée', o.paid.enabled);
-    const pMode = h('select', { 'aria-label': 'Mode' }, [['always', 'Toujours payant']].map(([v, l]) => h('option', { value: v, selected: v === o.paid.mode ? '' : false }, l)));
     const pBud = num(o.paid.daily_budget_cents); const pVid = num(o.paid.user_daily_video); const pMus = num(o.paid.user_daily_music);
     const saveP = act(async () => {
-      const patch = paidPatch({ enabled: pEn.checked, mode: pMode.value, budget: pBud.value, video: pVid.value, music: pMus.value });
+      const patch = paidPatch({ enabled: pEn.checked, mode: 'always', budget: pBud.value, video: pVid.value, music: pMus.value });
       if (patch.enabled && !o.paid.enabled && !confirm('Activer la génération payante ? Elle dépense de l’argent réel, dans la limite du budget du jour.')) return;
       await setPaid(patch); flash('Génération payante enregistrée.'); load();
     });
-    const paidPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Génération rapide (payante)'), pEnRow, fld('Mode', pMode), fld('Budget par jour (centimes de dollar ; 0 = rien ne part)', pBud),
+    const paidPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Génération rapide (payante)'), pEnRow, fld('Budget par jour (centimes de dollar ; 0 = rien ne part)', pBud),
       fld('Limite par utilisateur et par jour : vidéos', pVid), fld('Limite par utilisateur et par jour : musiques', pMus),
       h('p', { class: 'note' }, `Dépense estimée sur 24 h : ${(o.spent_24h_cents / 100).toFixed(2)} $.`), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveP }, 'Enregistrer')));
 
     const [cEn, cEnRow] = toggle('Crédits et paiement MAYA-PAY activés', o.credits.enabled);
     const cName = h('input', { type: 'text', maxlength: 40, value: o.credits.merchant_name }); const cOr = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_orange || '' }); const cMo = h('input', { type: 'tel', inputmode: 'tel', value: o.credits.merchant_moov || '' });
-    const cVid = num(o.credits.video_credits, 1); const cMus = num(o.credits.music_credits_per_30s, 1); const cImg = num(o.credits.image_credits ?? '', 1); const cImgRef = num(o.credits.image_ref_credits ?? '', 1);
+    const k = o.credits; // coûts par création : calculés par les règles de prix, valeurs de secours conservées
     const saveC = act(async () => {
-      await setCredits(creditsPatch({ enabled: cEn.checked, name: cName.value, orange: cOr.value, moov: cMo.value, video: cVid.value, music: cMus.value, image: cImg.value, imageRef: cImgRef.value })); flash('Crédits enregistrés.'); load();
+      await setCredits(creditsPatch({ enabled: cEn.checked, name: cName.value, orange: cOr.value, moov: cMo.value, video: k.video_credits, music: k.music_credits_per_30s, image: k.image_credits ?? '', imageRef: k.image_ref_credits ?? '' })); flash('Crédits enregistrés.'); load();
     });
     const credPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Crédits et MAYA-PAY'), cEnRow, fld('Nom affiché sur le paiement', cName), fld('Ton numéro Orange Money', cOr), fld('Ton numéro Moov Money', cMo),
-      fld('Coût d’une vidéo (crédits)', cVid), fld('Coût d’une musique, par 30 s (crédits)', cMus), fld('Coût d’une image (crédits ; vide = Studio Image indisponible)', cImg), fld('Coût d’une image avec image de référence (crédits ; vide = référence indisponible)', cImgRef),
       h('p', { class: 'note' }, `Ventes confirmées sur 7 jours : ${o.sales_7d_fcfa} FCFA. Les paiements arrivent sur ces numéros.`), h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveC }, 'Enregistrer')));
 
     const pId = h('input', { type: 'text', maxlength: 40, placeholder: 'identifiant (ex. standard)' }); const pLab = h('input', { type: 'text', maxlength: 60 });
@@ -323,11 +324,13 @@ function gestionView() {
         h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveM }, 'Enregistrer')));
     });
     const catPanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Modèles et tarifs'),
-      h('p', { class: 'note' }, 'Vérifie chaque tarif sur la page du fournisseur avant de le modifier. Tant que les trois premières règles de prix ne sont pas remplies, les coûts en crédits fixés plus haut restent utilisés.'),
-      ...modelRows, h('h3', {}, 'Règles de prix'), fld('1 dollar = … FCFA', cUsd), fld('1 crédit = … FCFA (valeur de vente)', cCred), fld('Marge visée (%)', cMar), fld('Marge minimale (%)', cMin),
+      h('p', { class: 'note' }, 'Vérifie chaque tarif sur la page du fournisseur avant de le modifier.'),
+      ...modelRows);
+    const rulePanel = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Règles de prix'), fld('1 dollar = … FCFA', cUsd), fld('1 crédit = … FCFA (valeur de vente)', cCred), fld('Marge visée (%)', cMar), fld('Marge minimale (%)', cMin),
       h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: saveCfg }, 'Enregistrer les règles')));
 
-    out.replaceChildren(paidPanel, credPanel, catPanel, packPanel, checkPanel, grantPanel);
+    const fold = (panel, open = false) => { const t = panel.querySelector('h2'); const d = h('details', { class: 'adm', open: open ? '' : false }, h('summary', {}, t.textContent)); t.remove(); d.append(panel); return d; };
+    out.replaceChildren(fold(checkPanel, o.to_check.length > 0), fold(grantPanel), fold(packPanel), fold(credPanel), fold(paidPanel), fold(rulePanel), fold(catPanel));
   };
   load();
   return [err, ok, out];
@@ -355,7 +358,7 @@ function creditsView() {
     const kids = [h('div', { class: 'panel creditbal m-enter' }, h('small', {}, 'Solde'), h('b', {}, plural(o.balance)))];
     if (!o.enabled) { kids.push(h('p', { class: 'note' }, 'L’achat de crédits n’est pas encore ouvert.')); out.replaceChildren(...kids); return; }
     kids.push(h('div', { class: 'panel m-enter' }, h('b', {}, 'Génération rapide'),
-      h('p', { class: 'note' }, `Vidéo : ${plural(o.costs.video)}. Musique : ${plural(o.costs.music_30s)} par tranche de 30 secondes.`),
+      h('p', { class: 'note' }, 'Le coût exact s’affiche dans chaque studio avant le lancement.'),
       h('p', { class: 'note' }, 'Si une création échoue ou est annulée, tes crédits sont remboursés automatiquement.')));
     if (o.order) kids.push(orderCard({ ...o.order, id: o.order.id }));
     const packs = h('div', { class: 'packs' }, o.packs.map((p) => {
@@ -374,25 +377,33 @@ function creditsView() {
   };
   load();
   const adminLink = h('div');
-  isAdmin().then((a) => { if (a) adminLink.replaceChildren(h('a', { class: 'btnlink', href: '#/gestion' }, 'Gestion payante (administrateur)')); }).catch(() => { });
+  isAdmin().then((a) => { if (a) adminLink.replaceChildren(h('a', { class: 'btnlink', href: '#/gestion' }, 'Administration')); }).catch(() => { });
   return [err, out, adminLink];
 }
 
 function genView(kind) {
   if (!session()) return [loginPanel()];
-  const isImg = kind === 'image';
-  const T = isImg
+  const isImg = kind === 'image'; const isVoice = kind === 'voice';
+  const T = isVoice
+    ? { ph: 'Écris le texte à faire dire (5 000 caractères maximum)…', go: 'Demander la voix', dur: { min: 0, max: 0, def: 0 }, note: 'Choisis la voix, la langue, la vitesse et l’émotion. Le coût dépend du nombre de caractères et il est confirmé avant l’envoi. Écoute le résultat avant de le télécharger ; il reste aussi dans Fichiers.' }
+    : isImg
     ? { ph: 'Décris l’image (sujet, lumière, ambiance)…', go: 'Demander l’image', dur: { min: 0, max: 0, def: 0 }, note: 'Choisis 1 à 4 variantes (coût total confirmé avant l’envoi). Avec « + Image de référence », l’image est transformée selon ta description (prix différent, affiché avant l’envoi). Le résultat reste dans Fichiers.' }
     : kind === 'video'
     ? { ph: 'Décris la vidéo (courte, en anglais si possible)…', go: 'Demander la vidéo', dur: VIDEO_RANGE, note: 'Choisis la durée de 2 à 6 secondes (génération rapide). Compte quelques minutes par vidéo.' }
     : { ph: 'Décris la musique (style, ambiance)…', go: 'Demander la musique', dur: MUSIC_RANGE, note: 'Choisis la durée de 5 secondes à 3 min 45 s. Compte quelques minutes par morceau.' };
-  const prompt = h('textarea', { rows: 3, maxlength: 1000, placeholder: T.ph, 'aria-label': T.ph });
+  const prompt = h('textarea', { rows: isVoice ? 6 : 3, maxlength: isVoice ? MAX_VOICE_CHARS : 1000, placeholder: T.ph, 'aria-label': T.ph });
   const secs = h('input', { type: 'number', inputmode: 'numeric', min: T.dur.min, max: T.dur.max, step: 1, value: T.dur.def, 'aria-label': `Durée en secondes (${T.dur.min} à ${T.dur.max})` });
-  const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs); durLabel.hidden = isImg;
+  const durLabel = h('label', { class: 'note' }, `Durée en secondes (${T.dur.min} à ${T.dur.max}) :`, secs); durLabel.hidden = isImg || isVoice;
   const styleSel = h('select', { 'aria-label': 'Style de l’image' }, ...[['libre', 'Style libre'], ['photo', 'Photo réaliste'], ['illustration', 'Illustration'], ['affiche', 'Affiche publicitaire'], ['logo', 'Logo']].map(([v, t]) => h('option', { value: v }, t)));
   const countSel = h('select', { 'aria-label': 'Nombre d’images' }, ...[1, 2, 3, 4].map((v) => h('option', { value: String(v) }, v === 1 ? '1 image' : `${v} variantes`)));
   const imgFmt = h('select', { 'aria-label': 'Format de l’image' }, ...[['1:1', 'Carré 1:1 (réseaux sociaux)'], ['16:9', 'Horizontal 16:9'], ['9:16', 'Vertical 9:16 (stories)']].map(([v, t]) => h('option', { value: v }, t)));
   const modelLine = h('p', { class: 'note' });
+  const voiceSel = h('select', { 'aria-label': 'Voix' }, ...VOICES.map(([v, t]) => h('option', { value: v }, t)));
+  const langSel = h('select', { 'aria-label': 'Langue du texte' }, ...VOICE_LANGUAGES.map(([v, t]) => h('option', { value: v }, t)));
+  const emoSel = h('select', { 'aria-label': 'Émotion' }, ...VOICE_EMOTIONS.map(([v, t]) => h('option', { value: v }, t)));
+  const speedIn = h('input', { type: 'range', min: 0.5, max: 2, step: 0.1, value: 1, 'aria-label': 'Vitesse de la voix' }); const speedOut = h('output', {}, '×1');
+  speedIn.addEventListener('input', () => { speedOut.textContent = `×${Number(speedIn.value).toFixed(1).replace(/\.0$/, '')}`; });
+  const counter = h('p', { class: 'note', 'aria-live': 'polite' });
   const fmt = h('select', { 'aria-label': 'Format de la vidéo' }, ...[['16:9', 'Horizontal 16:9 (YouTube, Facebook)'], ['9:16', 'Vertical 9:16 (TikTok, Reels)'], ['1:1', 'Carré 1:1'], ['auto', 'Comme l’image de départ']].map(([v, t]) => h('option', { value: v, ...(v === 'auto' ? { hidden: '', disabled: '' } : {}) }, t)));
   const instr = h('input', { type: 'checkbox', checked: '' }); const lyr = h('textarea', { rows: 4, maxlength: 1000, placeholder: 'Paroles (facultatif). Structure possible : [Verse], [Chorus]…', 'aria-label': 'Paroles' }); lyr.hidden = true;
   instr.addEventListener('change', () => { lyr.hidden = instr.checked; });
@@ -425,17 +436,21 @@ function genView(kind) {
   };
   refInput.addEventListener('change', pickRef);
   refAdd.onclick = () => refInput.click(); refSwap.onclick = () => refInput.click(); refDel.onclick = () => clearRef(true);
-  const extra = isImg ? [h('label', { class: 'note' }, 'Style :', styleSel), h('label', { class: 'note' }, 'Format :', imgFmt), h('label', { class: 'note' }, 'Nombre d’images :', countSel), refInput, refBox, refMsg] : kind === 'video' ? [h('label', { class: 'note' }, 'Format :', fmt), refInput, refBox, refMsg] : [h('label', { class: 'opt' }, instr, 'Instrumental (sans paroles)'), lyr];
-  const readSecs = () => { if (isImg) return null; const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
+  const extra = isVoice ? [h('label', { class: 'note' }, 'Voix :', voiceSel), h('label', { class: 'note' }, 'Langue :', langSel), h('label', { class: 'note' }, 'Émotion :', emoSel), h('label', { class: 'note' }, 'Vitesse :', speedIn, speedOut), counter] : isImg ? [h('label', { class: 'note' }, 'Style :', styleSel), h('label', { class: 'note' }, 'Format :', imgFmt), h('label', { class: 'note' }, 'Nombre d’images :', countSel), refInput, refBox, refMsg] : kind === 'video' ? [h('label', { class: 'note' }, 'Format :', fmt), refInput, refBox, refMsg] : [h('label', { class: 'opt' }, instr, 'Instrumental (sans paroles)'), lyr];
+  const readSecs = () => { if (isImg || isVoice) return null; const n = Math.round(Number(secs.value)); return Number.isFinite(n) && n >= T.dur.min && n <= T.dur.max ? n : null; };
   const err = h('p', { class: 'err', role: 'alert' }); const out = h('div', { class: 'out' });
   const wallet = h('p', { class: 'note' }); let walletInfo = null;
   let info = null; let infoSeq = 0;
-  const showInfo = () => { modelLine.textContent = info && info.available ? `Modèle : ${info.name}${info.credits ? ` — ${plural(info.credits)} pour cette demande` : ''}.` : info && isImg ? (refPath ? 'L’image de référence n’est pas disponible pour le moment. Supprime l’image pour générer à partir du texte.' : 'Le Studio Image n’est pas disponible pour le moment.') : ''; if (isImg) go.disabled = !!(info && !info.available); };
-  const loadInfo = async () => { const n = ++infoSeq; try { const r = await studioInfo(kind, readSecs(), !!refPath); if (n === infoSeq) { info = r; showInfo(); showWallet(); } } catch { /* l'affichage du prix est facultatif : la demande reste vérifiée par le serveur */ } };
+  const showInfo = () => { modelLine.textContent = info && info.available ? `Modèle : ${info.name}${info.offert ? ' — offerte avec ton bonus du jour' : info.credits ? ` — ${plural(info.credits)} pour cette demande` : ''}.` : info && isVoice ? 'Le Studio Voix n’est pas disponible pour le moment.' : info && isImg ? (refPath ? 'L’image de référence n’est pas disponible pour le moment. Supprime l’image pour générer à partir du texte.' : 'Le Studio Image n’est pas disponible pour le moment.') : ''; if (isImg || isVoice) go.disabled = !!(info && !info.available); };
+  const loadInfo = async () => { const n = ++infoSeq; try { const r = await studioInfo(kind, readSecs(), !!refPath, isVoice ? prompt.value.length : null); const free = kind === 'music' && offered(await bonusStatus().catch(() => null), readSecs()); if (n === infoSeq) { info = free && r ? { ...r, credits: 0, offert: true } : r; showInfo(); showWallet(); } } catch { /* l'affichage du prix est facultatif : la demande reste vérifiée par le serveur */ } };
   secs.addEventListener('change', loadInfo); loadInfo();
+  if (isVoice) {
+    let t = null; const upd = () => { const n = prompt.value.length; counter.textContent = `${n} / ${MAX_VOICE_CHARS} caractères.`; clearTimeout(t); t = setTimeout(loadInfo, 400); };
+    prompt.addEventListener('input', upd); later(() => clearTimeout(t)); upd();
+  }
   const showWallet = () => {
     if (!walletInfo) return;
-    const c = info && info.available && info.credits ? info.credits : genCost(walletInfo.costs, kind, readSecs() || 0);
+    const c = info?.offert ? 0 : info && info.available && info.credits ? info.credits : genCost(walletInfo.costs, kind, readSecs() || 0);
     wallet.replaceChildren(`Solde : ${plural(walletInfo.balance)}.${c ? ` Génération rapide : ${plural(c)} pour cette demande.` : ''} `, h('a', { href: '#/credits' }, 'Recharger'));
   };
   secs.addEventListener('input', showWallet);
@@ -450,7 +465,7 @@ function genView(kind) {
     watchGen(job.id, { signal: ac.signal, onUpdate: (j) => {
       const d = describeGen(j); msg.textContent = d.text; if (d.pct == null) bar.removeAttribute('value'); else bar.value = d.pct;
       if (d.final) stop.remove();
-      if (j.url) { bar.remove(); holder.append(mediaEl(isImg ? 'image' : kind === 'video' ? 'video' : 'audio', j.url, job.prompt || ''), mediaActions(j.url, `terminator-${kind}`)); }
+      if (j.url) { bar.remove(); holder.append(mediaEl(isImg ? 'image' : kind === 'video' ? 'video' : 'audio', j.url, job.prompt || ''), mediaActions(j.url, `terminator-${kind}`, isImg ? 'image' : kind)); }
       else if (j.resultUnreachable) { bar.remove(); msg.textContent = 'Terminée. Le lien n’a pas pu être chargé : ouvre Fichiers.'; }
       else if (d.final) bar.remove();
     } }).catch((e) => { msg.textContent = ''; bar.remove(); stop.remove(); err.textContent = e.message; });
@@ -458,10 +473,14 @@ function genView(kind) {
   tracked(kind).forEach(watch);
   go.onclick = async () => {
     const raw = prompt.value.trim(); if (!raw) return; err.textContent = '';
-    const sec = readSecs(); if (!isImg && sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
+    const sec = readSecs(); if (!isImg && !isVoice && sec === null) { err.textContent = `Choisis une durée entière entre ${T.dur.min} et ${T.dur.max} secondes.`; return; }
     const n = isImg ? Math.min(4, Math.max(1, Math.round(Number(countSel.value)) || 1)) : 1;
     const text = isImg ? stylePrompt(raw, styleSel.value) : raw;
-    const params = buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: isImg ? imgFmt.value : fmt.value, imagePath: refPath });
+    const params = buildParams(kind, { seconds: sec, lyrics: lyr.value, instrumental: instr.checked, format: isImg ? imgFmt.value : fmt.value, imagePath: refPath, voiceId: voiceSel.value, speed: speedIn.value, emotion: emoSel.value, language: langSel.value });
+    if (isVoice) {
+      const cr = info && info.available && info.credits ? info.credits : 0;
+      if (cr && !confirm(`Lancer la voix : ${plural(cr)} pour ${raw.length} caractère${raw.length > 1 ? 's' : ''}. Confirmer ?`)) return;
+    }
     if (n > 1) {
       const unit = info && info.available && info.credits ? info.credits : 0;
       const ask = unit ? `Lancer ${n} images : ${plural(unit * n)} au total (${plural(unit)} par image). Chaque image est débitée séparément. Confirmer ?` : `Lancer ${n} images ? Chaque image est débitée séparément. Confirmer ?`;
@@ -479,8 +498,8 @@ function genView(kind) {
         break;
       }
     }
-    if (started > 0) { prompt.value = ''; if (refPath) { refPath = ''; clearRef(false); } }
-    go.disabled = !!(isImg && info && !info.available);
+    if (started > 0) { prompt.value = ''; prompt.dispatchEvent(new Event('input')); if (refPath) { refPath = ''; clearRef(false); } }
+    go.disabled = !!((isImg || isVoice) && info && !info.available);
   };
   if (kind === 'video' || isImg) syncRef();
   return [h('div', { class: 'panel' }, prompt, ...extra, durLabel, modelLine, h('div', { class: 'btnrow' }, go), err, wallet, h('p', { class: 'note' }, T.note)), out];
@@ -523,7 +542,7 @@ function voiceView() {
     } catch (e) { err.textContent = e.message; }
     create.disabled = false;
   };
-  return [h('h2', {}, 'Voix de synthèse'), ...mediaView('tts'), h('h2', {}, 'Mes profils vocaux'),
+  return [h('h2', {}, 'Voix de synthèse'), ...genView('voice'), h('h2', {}, 'Mes profils vocaux'),
     h('p', { class: 'note' }, 'Le profil, ton consentement et l’échantillon sont enregistrés de façon privée. La synthèse avec une voix clonée n’est pas disponible.'),
     list, h('div', { class: 'panel' }, h('b', {}, 'Nouveau profil'), name,
       h('label', { class: 'opt' }, own, 'C’est ma propre voix'), note,
@@ -584,23 +603,8 @@ function historyView() {
   loadConvs();
   const list = asyncBox(() => rest('GET', 'generations?select=id,kind,prompt,status,storage_path,created_at&order=created_at.desc&limit=30'),
     (rows) => rows.map((g) => h('div', { class: 'panel' }, h('b', {}, `${KIND[g.kind] || 'Création'}${g.status === 'failed' ? ' — non aboutie' : ''}`), h('p', { class: 'note' }, (g.prompt || '').slice(0, 120)),
-      g.storage_path ? h('button', { type: 'button', class: 'link', onclick: async () => { try { err.textContent = ''; show.replaceChildren(mediaEl({ image: 'image', video: 'video' }[g.kind] || 'audio', await signedUrl('creations', g.storage_path), g.prompt || '')); } catch (e) { err.textContent = e.message; } } }, 'Ouvrir') : '')), 'Aucune création pour l’instant.');
+      g.storage_path ? h('button', { type: 'button', class: 'link', onclick: async () => { try { err.textContent = ''; show.replaceChildren(mediaEl({ image: 'image', video: 'video', avatar: 'video' }[g.kind] || 'audio', await signedUrl('creations', g.storage_path), g.prompt || '')); } catch (e) { err.textContent = e.message; } } }, 'Ouvrir') : '')), 'Aucune création pour l’instant.');
   return [userBar(), err, h('h2', {}, 'Conversations'), q, convs, h('h2', {}, 'Créations'), show, list];
-}
-
-function modelsView() {
-  if (!session()) return [loginPanel()];
-  const out = h('div', { class: 'note' }); const err = h('p', { class: 'err', role: 'alert' });
-  const check = h('button', { type: 'button' }, 'Actualiser l’état des services');
-  check.onclick = async () => {
-    err.textContent = ''; out.textContent = 'Traitement en cours…';
-    try {
-      const d = await adminStatus();
-      out.replaceChildren(...d.services.map((x) => h('div', { class: 'row' }, `${x.label} — ${x.available ? 'disponible' : 'indisponible'} (${x.cost === 'free' ? 'gratuit' : x.cost === 'paid' ? 'payant, bloqué' : 'gratuité à confirmer'})`)),
-        h('p', { class: 'note' }, `Mode strictement gratuit : ${d.strict_free ? 'actif' : 'INACTIF'} — secrets : seule la présence est indiquée, jamais la valeur.`));
-    } catch { out.textContent = ''; err.textContent = 'Cette fonctionnalité est momentanément indisponible.'; }
-  };
-  return [userBar(), h('div', { class: 'btnrow' }, check), err, out];
 }
 
 function marketingView() {
@@ -629,10 +633,11 @@ const VIEWS = {
   musique: () => genView('music'),
   video: () => genView('video'),
   voix: voiceView,
+  avatar: () => (session() ? avatarView({ h, shrinkToBlob, later }) : [loginPanel()]),
   memoire: memoryView,
   commandes: commandsView,
   historique: historyView,
-  modeles: modelsView,
+  modeles: () => gestionView(),
   marketing: marketingView,
   agents: agentsView, automatisation: automationView, montage: montageView,
   credits: creditsView, gestion: gestionView,
@@ -647,7 +652,7 @@ const VIEWS = {
     const cur = motion.settings.motion || 'auto';
     const opts = [['auto', 'Automatique (recommandé)'], ['off', 'Réduire les animations (aucune)'], ['lite', 'Légères'], ['standard', 'Standard'], ['rich', 'Riches (3D si possible)']];
     const acct = session() ? h('div', { class: 'panel m-enter' }, h('h2', {}, 'Compte'), h('p', {}, session().email || 'utilisateur'), h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'danger', onclick: doSignOut }, 'Se déconnecter'))) : loginPanel();
-    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['credits', 'Crédits'], ['securite', 'Centre de sécurité'], ['modeles', 'Administration'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
+    const more = h('div', { class: 'panel m-enter' }, h('h2', {}, 'Plus'), ...[['credits', 'Crédits'], ['securite', 'Centre de sécurité'], ['memoire', 'Mémoire'], ['apropos', 'À propos et limites']].map(([id, t]) => h('a', { class: 'row link-row', href: `#/${id}` }, `${t} ›`)));
     return [acct, h('div', { class: 'panel m-enter' }, h('h2', {}, 'Animations'), chip(),
       ...opts.map(([v, l]) => h('label', { class: 'opt' },
         h('input', { type: 'radio', name: 'mo', value: v, checked: v === cur ? '' : false, onchange: () => motion.setPreference(v) }), l)),
@@ -819,24 +824,47 @@ async function pingServer() {
   try { const r = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY }, signal: c.signal }); net.ok = r.ok; } catch { net.ok = false; }
   clearTimeout(t); dispatchEvent(new CustomEvent('terminator:net')); return net.ok;
 }
-const runJob = (j) => (j.kind === 'video' || j.kind === 'music' || j.kind === 'image' ? enqueueGen(j.kind, j.prompt, j.params || {}) : callFunction('hf-image', { kind: j.kind, prompt: j.prompt }));
+const runJob = (j) => (j.kind === 'video' || j.kind === 'music' || j.kind === 'image' || j.kind === 'voice' ? enqueueGen(j.kind, j.prompt, j.params || {}) : callFunction('hf-image', { kind: j.kind, prompt: j.prompt }));
 const syncQueue = async () => { if (!session() || !pending()) return; await flush(runJob); };
 addEventListener('online', () => pingServer().then(syncQueue));
 addEventListener('offline', () => { net.ok = false; dispatchEvent(new CustomEvent('terminator:net')); });
 
 const ico = (n, cls = 'ico-img') => h('img', { src: `icons/${n}.svg`, alt: '', class: cls, 'aria-hidden': 'true' });
 const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
-const KIND = { image: 'Image générée', voice: 'Voix générée', music: 'Musique générée', video: 'Vidéo créée' };
+const KIND = { image: 'Image générée', voice: 'Voix générée', music: 'Musique générée', video: 'Vidéo créée', avatar: 'Avatar créé' };
 const mediaKind = (k) => ({ image: 'image', video: 'video' }[k] || 'audio');
 const sinceIso = () => encodeURIComponent(new Date(Date.now() - 864e5).toISOString());
-function mediaActions(url, name) {
-  const dl = h('a', { class: 'abtn', href: `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(name)}`, download: name }, 'Télécharger');
+// Télécharger / Partager : on récupère le fichier lui-même (le téléchargement par lien échoue souvent dans l’APK et le lien expire en 1 h).
+// name : texte (sans extension) ou fonction (type MIME) => nom complet. kind : image | video | music | voice | audio.
+function mediaActions(url, name, kind = 'audio') {
+  const msg = h('small', { class: 'note', role: 'status' });
+  const load = async () => { const r = await fetch(url); if (!r.ok) throw new Error(`Fichier inaccessible (HTTP ${r.status}). Rouvre-le depuis Fichiers.`); const blob = await r.blob(); return { blob, file: typeof name === 'function' ? name(blob.type) : `${name}.${extFor(kind, blob.type)}` }; };
+  const dl = h('button', { type: 'button', class: 'abtn' }, 'Télécharger');
+  dl.onclick = async () => {
+    dl.disabled = true; msg.textContent = 'Préparation…';
+    try {
+      const { blob, file } = await load(); const o = URL.createObjectURL(blob);
+      const a = h('a', { href: o, download: file }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(o), 60000);
+      msg.textContent = `Enregistré : ${file}`;
+    } catch (e) { msg.textContent = e.message; } finally { dl.disabled = false; }
+  };
   const row = [dl];
-  if (navigator.share) row.push(h('button', { type: 'button', class: 'abtn', onclick: () => navigator.share({ title: name, url }).catch(() => {}) }, 'Partager'));
-  return h('div', { class: 'acts' }, ...row, h('small', { class: 'note' }, 'Le lien dure 1 h.'));
+  if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+    const sh = h('button', { type: 'button', class: 'abtn' }, 'Partager');
+    sh.onclick = async () => {
+      sh.disabled = true; msg.textContent = 'Préparation…';
+      try {
+        const { blob, file } = await load(); const f = new File([blob], file, { type: blob.type });
+        if (!canShareFile(navigator, f)) { msg.textContent = 'Ton appareil ne peut pas partager ce type de fichier : utilise Télécharger.'; return; }
+        await navigator.share({ files: [f], title: file }); msg.textContent = '';
+      } catch (e) { msg.textContent = e && e.name === 'AbortError' ? '' : (e.message || 'Partage impossible.'); } finally { sh.disabled = false; }
+    };
+    row.push(sh);
+  }
+  return h('div', { class: 'acts' }, ...row, msg);
 }
 
-const TILES = [['chat', 'Chat IA', 'chat'], ['image', 'Studio Image', 'image'], ['video', 'Studio Vidéo', 'video'], ['voix', 'Studio Voix', 'voix'], ['musique', 'Studio Musique', 'musique'],
+const TILES = [['chat', 'Chat IA', 'chat'], ['image', 'Studio Image', 'image'], ['video', 'Studio Vidéo', 'video'], ['voix', 'Studio Voix', 'voix'], ['avatar', 'Studio Avatar', 'video'], ['musique', 'Studio Musique', 'musique'],
   ['montage', 'Montage', 'montage'], ['agents', 'Agents', 'agents'], ['commandes?agent=chercheur', 'Recherche', 'recherche'], ['plus', 'Plus', 'plus']];
 const robotView = (view, cls) => {
   const cv = h('canvas', { class: `robot-cv ${cls}`, role: 'img', 'aria-label': 'Robot assistant TERMINATOR en 3D' });
@@ -869,7 +897,7 @@ function homeView() {
         h('p', {}, s ? 'Que souhaitez-vous créer aujourd’hui ?' : 'Connectez-vous pour retrouver vos créations et utiliser les studios IA.'),
         h('a', { class: 'welcome-cta', href: '#/studio' }, 'Découvrir les studios', h('span', {}, '→'))),
       h('div', { class: 'welcome-symbol', 'aria-hidden': 'true' }, h('span', {}, 'T'))),
-    s ? '' : loginPanel(),
+    s ? bonusCard(h) : loginPanel(),
     h('div', { class: 'section-heading' }, h('div', {}, h('h2', {}, 'Accès rapide'), h('p', {}, 'Commencez en un seul geste.')),
       h('a', { href: '#/studio' }, 'Tout voir')),
     h('div', { class: 'quick-grid' }, quick.map(([id, title, icon], i) => h('a', { class: `quick-card q-${id} m-enter m-press`, href: `#/${id}`, vars: { '--i': i } }, ico(icon), h('span', {}, title), h('b', {}, 'Ouvrir')))),
@@ -878,7 +906,7 @@ function homeView() {
   ];
 }
 function plusView() {
-  const G = [['Créer', ['image', 'video', 'voix', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'credits', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
+  const G = [['Créer', ['image', 'video', 'voix', 'avatar', 'musique', 'montage', 'studio']], ['Intelligence', ['chat', 'commandes', 'agents', 'automatisation', 'memoire', 'marketing']], ['Système', ['tableau', 'fichiers', 'credits', 'historique', 'modeles', 'securite', 'reglages', 'apropos']]];
   return G.flatMap(([t, ids]) => [h('h2', {}, t), h('div', { class: 'grid' }, ids.map((id) => SCREENS.find((x) => x.id === id)).filter(Boolean).map(card))]);
 }
 function studioView() {
@@ -922,15 +950,32 @@ function tableauView() {
 function filesView() {
   if (!session()) return [loginPanel()];
   const err = h('p', { class: 'err', role: 'alert' });
-  const list = asyncBox(() => rest('GET', 'generations?select=id,kind,prompt,storage_path,created_at&storage_path=not.is.null&order=created_at.desc&limit=40'), (rows, refresh) => rows.map((g) => {
-    const holder = h('div', { class: 'out' }); const acts = h('div', {});
-    const open = async () => { try { err.textContent = ''; const u = await signedUrl('creations', g.storage_path); holder.replaceChildren(mediaEl(mediaKind(g.kind), u, g.prompt || '')); acts.replaceChildren(mediaActions(u, `terminator-${g.id.slice(0, 8)}`)); } catch (e) { err.textContent = e.message; } };
-    if (g.kind === 'image') open();
-    return h('div', { class: 'panel m-enter' }, h('b', {}, `${KIND[g.kind] || g.kind} — ${ago(g.created_at)}`), h('p', { class: 'note' }, (g.prompt || '').slice(0, 120)), holder, acts,
-      h('div', { class: 'btnrow' }, g.kind === 'image' ? '' : h('button', { type: 'button', onclick: open }, 'Ouvrir'),
-        h('button', { type: 'button', onclick: async () => { if (!confirm('Supprimer ce fichier définitivement ?')) return; try { await removeFiles('creations', [g.storage_path]); await rest('DELETE', `generations?id=eq.${g.id}`); refresh(); } catch (e) { err.textContent = e.message; } } }, 'Supprimer')));
-  }), 'Aucun fichier : génère une image, une voix ou une musique.');
-  return [userBar(), err, list];
+  let filter = 'all';
+  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': 'Filtrer par type' });
+  const list = asyncBox(() => rest('GET', 'generations?select=id,kind,prompt,title,storage_path,created_at&storage_path=not.is.null&order=created_at.desc&limit=60'), (rows, refresh) => {
+    const shown = filterRows(rows, filter);
+    if (!shown.length) return [h('p', { class: 'note' }, 'Aucun fichier de ce type.')];
+    return shown.map((g) => {
+      const holder = h('div', { class: 'out' }); const acts = h('div', {}); const msg = h('small', { class: 'note', role: 'status' });
+      const head = h('b', {}, displayTitle(g)); const sub = h('small', { class: 'note' }, `${KIND_LABEL[g.kind] || g.kind} — ${ago(g.created_at)}`);
+      const open = async () => { try { err.textContent = ''; const u = await signedUrl('creations', g.storage_path); holder.replaceChildren(mediaEl(mediaKind(g.kind), u, displayTitle(g))); acts.replaceChildren(mediaActions(u, (mime) => fileName(g, mime), g.kind)); } catch (e) { err.textContent = e.message; } };
+      if (g.kind === 'image') open();
+      const rename = async () => {
+        const v = prompt('Nouveau nom (80 caractères max) :', g.title || displayTitle(g)); if (v === null) return;
+        const c = checkTitle(v); if (!c.ok) { err.textContent = c.error; return; }
+        try { err.textContent = ''; const done = await rest('PATCH', `generations?id=eq.${g.id}`, { title: c.value }); if (!Array.isArray(done) || !done.length) throw new Error('Renommage refusé : fichier introuvable.'); g.title = c.value; head.textContent = c.value; msg.textContent = 'Nom enregistré.'; } catch (e) { err.textContent = e.message; }
+      };
+      const del = async () => {
+        if (!confirm('Supprimer ce fichier définitivement ?')) return;
+        try { await removeFiles('creations', [g.storage_path]); await rest('DELETE', `generations?id=eq.${g.id}`); refresh(); } catch (e) { err.textContent = e.message; }
+      };
+      return h('div', { class: 'panel m-enter' }, head, sub, holder, acts,
+        h('div', { class: 'btnrow' }, g.kind === 'image' ? '' : h('button', { type: 'button', onclick: open }, 'Ouvrir'), h('button', { type: 'button', class: 'ghost', onclick: rename }, 'Renommer'), h('button', { type: 'button', class: 'danger', onclick: del }, 'Supprimer')), msg);
+    });
+  }, 'Aucun fichier : génère une image, une voix ou une musique.');
+  const paintChips = () => chips.replaceChildren(...FILTERS.map(([id, t]) => h('button', { type: 'button', class: 'chip' + (id === filter ? ' on' : ''), role: 'tab', 'aria-selected': id === filter ? 'true' : 'false', onclick: () => { filter = id; paintChips(); list.refresh(); } }, t)));
+  paintChips();
+  return [userBar(), err, chips, list];
 }
 
 function montageView() {
@@ -970,7 +1015,7 @@ function montageView() {
 function brainWidget(big) {
   const cv = h('canvas', { class: big ? 'brain big' : 'brain', 'aria-hidden': 'true' });
   const lab = h('span', { class: 'brain-label', role: 'status', 'aria-live': 'polite' });
-  const w = big ? Math.min(innerWidth - 32, 480) : 48; const hh = big ? 220 : 48;
+  const w = big ? Math.min(innerWidth - 32, 480) : 48; const hh = big ? 160 : 48;
   cv.width = w; cv.height = hh;
   const g = cv.getContext('2d'); let raf = 0;
   const paint = (t = performance.now()) => drawBrain(g, w, hh, t / 1000, brainState(), { detail: motion.profile === 'lite' ? 'low' : 'high' });
